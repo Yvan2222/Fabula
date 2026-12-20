@@ -9,6 +9,7 @@ import { stopSound } from './player';
 import { copyScheme, editNode, flushSchemes, forgetSchemes, isScheme, loadSchemes, movedFiles, movedSchemes, placeOf, ranks, settled, useSchemes } from './schemes';
 import { setting, useSettings, type Section } from './settings';
 import { build, dirOf, follow, hasCatalogs, homeFor, isInside, kindOf, nameOf, topmost, type Tree } from './tree';
+import { cardAt, cardOf, flushCards, forgetCards, HOME as WORLD_HOME, isCardRecord, loadCards, movedCards, renameCard, WORLD } from './world';
 import { asError, type Entry, type Moved, type Project } from './types';
 
 export interface Tab { path: string; pinned: boolean }
@@ -78,8 +79,8 @@ export function refresh(): Promise<void> {
   return (next ??= now.then(() => { next = null; return refresh(); }));
 }
 
-/** Записи схем нужны программе, а человеку в дереве мешают. */
-export const isService = (path: string) => path.startsWith('Схемы/') && [MAP, NODE].includes(nameOf(path));
+/** Записи схем и карточек нужны программе, а человеку в дереве мешают. */
+export const isService = (path: string) => (path.startsWith('Схемы/') && [MAP, NODE].includes(nameOf(path))) || isCardRecord(path);
 const visible = (entries: Entry[]) => (setting().hidden ? entries : entries.filter((e) => !isService(e.path)));
 export const rebuildTree = () => set((s) => ({ tree: build(visible(s.entries), ranks()) }));
 
@@ -90,10 +91,11 @@ async function pass() {
     const got = await api.list(setting().hidden);
     const there = new Map(got.entries.map((e) => [e.path, e.dir]));
     if (got.entries.some((e) => nameOf(e.path) === MAP) || useSchemes.getState().all.length) await loadSchemes();
+    if (got.entries.some((e) => e.path.startsWith(`${WORLD_HOME}/`))) await loadCards(); else forgetCards();
     if (get().project !== project) return;
     await loadLines(got.entries);
     if (get().project !== project) return;
-    const alive = (path: string) => path === CATALOG || (there.get(path) ? isScheme(path) : there.has(path));
+    const alive = (path: string) => path === CATALOG || path === WORLD || (there.get(path) ? isScheme(path) : there.has(path));
     set((s) => ({
       entries: got.entries, tree: build(visible(got.entries), ranks()), truncated: got.truncated,
       picked: s.picked.filter((p) => there.has(p)),
@@ -123,12 +125,13 @@ async function enter(start: () => Promise<Project>): Promise<boolean> {
     const project = await start();
     set({ ...EMPTY, project });
     forgetSchemes();
+    forgetCards();
     forgetLines();
     stopSound();
     const saved = JSON.parse((await api.stateLoad().catch(() => null)) ?? '{}') as SavedState;
     await refresh();
     const files = new Set(get().entries.filter((e) => !e.dir).map((e) => e.path));
-    const tabs = strings(saved.tabs).filter((p) => files.has(p) || p === CATALOG || isScheme(p)).map((path) => ({ path, pinned: true }));
+    const tabs = strings(saved.tabs).filter((p) => files.has(p) || p === CATALOG || p === WORLD || isScheme(p)).map((path) => ({ path, pinned: true }));
     const active = tabs.find((t) => t.path === saved.active)?.path ?? tabs[0]?.path ?? null;
     useSchemes.setState({ views: readViews(saved.views) });
     set({ open: new Set(strings(saved.open)), tabs, active });
@@ -160,6 +163,7 @@ export const createProject = (parent: string, name: string) => enter(() => api.c
 export async function leave(): Promise<boolean> {
   await settled();
   await flushSchemes();
+  await flushCards();
   await flushLines().catch(fail);
   const stuck = await docs.flush();
   if (stuck.length) {
@@ -176,6 +180,7 @@ export async function closeProject() {
   await api.close().catch(() => {});
   docs.drop('');
   forgetSchemes();
+  forgetCards();
   forgetLines();
   stopSound();
   set({ ...EMPTY });
@@ -219,6 +224,8 @@ export async function onDisk(paths: string[]) {
 /* Вкладки */
 
 export function openFile(path: string, opts: { pin?: boolean; line?: number } = {}) {
+  // У карточки в дереве отмечаем её папку, а не файл с описанием внутри.
+  const at = cardOf(path)?.path ?? path;
   set((s) => {
     const have = s.tabs.find((t) => t.path === path);
     let tabs = s.tabs;
@@ -230,9 +237,9 @@ export function openFile(path: string, opts: { pin?: boolean; line?: number } = 
       const at = tabs.findIndex((t) => !t.pinned);
       tabs = at >= 0 && !opts.pin ? tabs.map((t, i) => (i === at ? tab : t)) : [...tabs, tab];
     }
-    return { tabs, active: path, picked: [path], jump: opts.line ? { path, line: opts.line, n: (s.jump?.n ?? 0) + 1 } : s.jump };
+    return { tabs, active: path, picked: [at], jump: opts.line ? { path, line: opts.line, n: (s.jump?.n ?? 0) + 1 } : s.jump };
   });
-  reveal(path);
+  reveal(at);
   void dropClosed();
 }
 
@@ -319,6 +326,7 @@ export function applyMoved(moved: Moved[]) {
   docs.moved(moved, follow);
   movedFiles(moved);
   movedSchemes((p) => follow(p, moved));
+  movedCards(moved, (p) => follow(p, moved));
   set((s) => ({
     tabs: s.tabs.map((t) => ({ ...t, path: follow(t.path, moved) })),
     active: s.active && follow(s.active, moved),
@@ -357,9 +365,15 @@ export async function rename(path: string, name: string): Promise<boolean> {
     if (ok) set({ draft: null });
     return ok;
   }
+  if (cardAt(path)) {
+    const ok = await renameCard(path, name);
+    if (ok) set({ draft: null });
+    return ok;
+  }
   try {
     await docs.flush(path);
     await flushSchemes(path);
+    await flushCards();
     await flushLines();
     const to = await api.rename(path, name);
     applyMoved([{ from: path, to }]);
@@ -377,6 +391,7 @@ export async function move(paths: string[], dir: string) {
   if (!list.length) return;
   try {
     await flushLines();
+    await flushCards();
     for (const p of list) { await docs.flush(p); await flushSchemes(p); }
     applyMoved(await api.move(list, dir));
     if (dir) toggle(dir, true);
@@ -391,6 +406,7 @@ export async function duplicate(path: string) {
   try {
     if (isScheme(path)) return void copyScheme(path);
     await docs.flush(path);
+    await flushCards(path);
     const to = await api.duplicate(path);
     await refresh();
     pick([to]);
@@ -413,12 +429,13 @@ export async function remove(paths: string[]) {
   if (!list.length) return;
   const t = tr();
   try {
-    for (const p of list) { await docs.flush(p); await flushSchemes(p); }
+    for (const p of list) { await docs.flush(p); await flushSchemes(p); await flushCards(p); }
+    const names = list.map(titleOf);
     const gone = await api.trash(list);
     closeInside(list);
     set({ picked: [] });
     await refresh();
-    const text = list.length === 1 ? t('toast.trashed', { name: nameOf(list[0]!) }) : t.n('toast.trashedMany', list.length);
+    const text = list.length === 1 ? t('toast.trashed', { name: names[0]! }) : t.n('toast.trashedMany', list.length);
     toast(text, { action: { name: t('common.undo'), run: () => void restoreTrash(gone.map((g) => g.id)) } });
   } catch (e) {
     fail(e);
@@ -465,5 +482,5 @@ export async function importFiles(sources: string[], dir: string | null, show = 
   if (show && added.length === 1 && kindOf(added[0]!) !== 'other' && !get().entries.find((e) => e.path === added[0])?.dir) openFile(added[0]!);
 }
 
-/** Как назвать файл для человека: у сценария ноды это название ноды. */
-export const titleOf = (path: string) => placeOf(path)?.name ?? nameOf(path);
+/** Как назвать файл для человека: у сценария ноды это название ноды, у описания карточки — её имя. */
+export const titleOf = (path: string) => placeOf(path)?.name ?? cardOf(path)?.name ?? nameOf(path);

@@ -9,15 +9,20 @@ import { useLang, useT } from './core/i18n';
 import { CATALOG } from './core/graph';
 import { actionFor, comboOf, isBrowserKey, onGraph, type Action } from './core/keys';
 import { derive, lum } from './core/look';
-import { bringTo, pastePicture } from './core/node';
-import { isScheme, nodeNow, placeOf, stepPins, useSchemes } from './core/schemes';
+import { bringTo, pastePicture, spotNow, spotOf, stepAt } from './core/node';
+import { isScheme, placeOf, useSchemes } from './core/schemes';
 import { flushSettings, paletteOf, setting, useSettings, useThemes } from './core/settings';
 import { closeTab, currentDir, fail, housekeeping, importFiles, leave, onDisk, openProject, refresh, startDraft, stepTab, useApp } from './core/store';
-import { kindOf } from './core/tree';
+import { isInside, kindOf, stemOf } from './core/tree';
+import { canShow, cardOf, HOME, sectionOf, useWorld, WORLD } from './core/world';
 import { Rail, Status } from './parts/Bars';
+import { CardFullLayer } from './parts/Card';
+import { CardTipLayer } from './parts/CardTip';
 import { Editor } from './parts/Editor';
 import { Graph, graphAction } from './parts/Graph';
 import { LightLayer } from './parts/Media';
+import { ModelPage } from './parts/Model';
+import { newCard, NewCardLayer } from './parts/NewCard';
 import { NewSchemeLayer } from './parts/NewScheme';
 import { PinPickerLayer } from './parts/PinPicker';
 import { SchemeCatalog } from './parts/Schemes';
@@ -28,7 +33,8 @@ import { NewProjectLayer, Start } from './parts/Start';
 import { Tabs } from './parts/Tabs';
 import { Tree } from './parts/Tree';
 import { ImageView, MediaView, OtherView } from './parts/Viewers';
-import { hitAt, sameOver, spotOf } from './ui/drop';
+import { WorldCatalog } from './parts/World';
+import { hitAt, sameOver } from './ui/drop';
 import { Guard } from './ui/Guard';
 import { AskLayer, MenuLayer, ToastLayer } from './ui/Layers';
 
@@ -65,7 +71,7 @@ function act(a: Action) {
     case 'nextTab': return stepTab(1);
     case 'prevTab': return stepTab(-1);
     case 'tree': return useSettings.getState().set({ treeOpen: !setting().treeOpen });
-    case 'undo': case 'redo': { const now = isScheme(app.active ?? '') ? null : nodeNow(); if (now) return stepPins(now.place.scheme, now.place.id, a === 'undo'); return void graphAction(a); }
+    case 'undo': case 'redo': { const now = isScheme(app.active ?? '') ? null : spotNow(); if (now) return stepAt(now, a === 'undo'); return void graphAction(a); }
     case 'moment': case 'twig': case 'onlyMain': return void graphAction(a);
     case 'rename': { if (document.activeElement?.closest('.graph') && graphAction(a)) return; const path = app.picked.at(-1) ?? app.active; return void (path && startDraft({ mode: 'rename', path })); }
     case 'bold': return void (docs.view && wrap(docs.view, '**'));
@@ -86,10 +92,10 @@ function useKeyboard() {
       }
       // Клавиши схемы молчат там, где печатают: в тексте это обычные буквы и обычная отмена.
       const at = useApp.getState().active ?? '';
-      const there = isScheme(at) || ((a === 'undo' || a === 'redo') && !!placeOf(at));
-      if (onGraph(a) && (!there || (e.target as HTMLElement | null)?.closest?.('input,textarea,.cm-content,.tree'))) return;
+      const there = isScheme(at) || ((a === 'undo' || a === 'redo') && !!(placeOf(at) || cardOf(at)));
+      if (onGraph(a) && (!there || (e.target as HTMLElement | null)?.closest?.('input:not([type=checkbox],[type=color],[type=range]),textarea,.cm-content,.tree'))) return;
       const { ask, menu, section, palette } = useApp.getState();
-      const busy = ask || menu || document.querySelector('.modal:not(.find), .light');
+      const busy = ask || menu || document.querySelector('.modal:not(.find), .light, .cardfull');
       e.preventDefault();
       // Поверх открыто окно: работают только клавиши, которые его же и закрывают.
       if (busy || (section && a !== 'settings') || (palette && a !== 'find')) return;
@@ -98,10 +104,10 @@ function useKeyboard() {
       act(a);
     };
     const menu = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('input,textarea,.cm-content,pre')) e.preventDefault(); };
-    // Картинка из буфера обмена становится референсом открытой или выбранной ноды.
+    // Картинка из буфера обмена становится референсом открытой ноды или карточки.
     const paste = (e: ClipboardEvent) => {
       const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
-      const now = file && nodeNow();
+      const now = file && spotNow();
       if (!now || !file || e.clipboardData?.types.includes('text/plain') || document.querySelector('.veil, .light, .settings')) return;
       e.preventDefault();
       void pastePicture(now, file);
@@ -111,6 +117,18 @@ function useKeyboard() {
     addEventListener('paste', paste, true);
     return () => { removeEventListener('paste', paste, true); removeEventListener('keydown', down, true); removeEventListener('contextmenu', menu); };
   }, []);
+}
+
+/** Файлы из Проводника, брошенные не на ноду. Модель без карточки осталась бы без материалов, поэтому для неё сразу предлагаем карточку. */
+function dropFiles(paths: string[], dir: string | null) {
+  const models = paths.every(canShow);
+  const card = dir ? useWorld.getState().all.find((c) => isInside(dir, c.path)) : undefined;
+  if (card && paths.some(canShow)) return void bringTo({ path: card.path, name: card.name }, paths, null);
+  if (dir === WORLD || (models && !card && (!dir || isInside(dir, HOME)))) {
+    const section = dir && dir !== WORLD ? sectionOf(dir) : '';
+    return newCard({ name: stemOf(paths[0]!.replaceAll('\\', '/')), files: paths, ...(section ? { section } : {}) });
+  }
+  void importFiles(paths, dir || null);
 }
 
 /** Связь с окном и диском: закрытие, чужие правки, файлы из Проводника. */
@@ -142,7 +160,7 @@ function useWindow() {
           useApp.setState({ over: null, pinOver: null });
           const spot = pin && spotOf(pin.node);
           if (spot) void bringTo(spot, p.paths, pin.slot);
-          else void importFiles(p.paths, hit || null);
+          else dropFiles(p.paths, hit);
         } else {
           setDrop(true);
           const now = useApp.getState();
@@ -165,11 +183,13 @@ function useWindow() {
 function View({ path }: { path: string }) {
   const scheme = useSchemes((s) => s.all.some((x) => x.path === path));
   if (path === CATALOG) return <SchemeCatalog />;
+  if (path === WORLD) return <WorldCatalog />;
   if (scheme || isScheme(path)) return <Graph path={path} />;
   switch (kindOf(path)) {
     case 'text': return <Editor key={path} path={path} />;
     case 'image': return <ImageView key={path} path={path} />;
     case 'audio': case 'video': return <MediaView key={path} path={path} />;
+    case 'model': return canShow(path) ? <ModelPage key={path} path={path} /> : <OtherView key={path} path={path} />;
     default: return <OtherView key={path} path={path} />;
   }
 }
@@ -227,11 +247,14 @@ export function App() {
           </main>
         </>
       ) : <Start />}
-      {(drop || pinOver) && <div className="dropnote op">{pinOver ? t('drop.pin', { name: placeOf(pinOver.node)?.name ?? '' }) : over ? t('drop.into', { name: over }) : t('drop.sort')}</div>}
+      {(drop || pinOver) && <div className="dropnote op">{pinOver ? t('drop.pin', { name: spotOf(pinOver.node)?.name ?? '' }) : over === WORLD ? t('drop.card') : over ? t('drop.into', { name: over }) : t('drop.sort')}</div>}
       {palette && project && <Palette />}
       {section && <Guard><SettingsScreen section={section} /></Guard>}
       <NewProjectLayer />
+      <CardFullLayer />
+      <CardTipLayer />
       <NewSchemeLayer />
+      <NewCardLayer />
       <PinPickerLayer />
       <LightLayer />
       <AskLayer />

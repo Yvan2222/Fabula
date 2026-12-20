@@ -1,12 +1,15 @@
 mod appdata;
 mod backup;
+mod cards;
 mod commands;
 mod error;
 mod files;
 mod graph;
+mod models;
 mod paths;
 mod pins;
 mod project;
+mod records;
 mod search;
 mod trash;
 mod watch;
@@ -65,6 +68,12 @@ pub fn run() {
             commands::node_edit,
             commands::node_move,
             commands::node_pins,
+            commands::card_all,
+            commands::card_create,
+            commands::card_make,
+            commands::card_save,
+            commands::card_rename,
+            commands::card_model,
             commands::state_load,
             commands::state_save,
             commands::settings_load,

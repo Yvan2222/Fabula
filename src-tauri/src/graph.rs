@@ -3,15 +3,15 @@
 //! Что кому подчинено, решают сами папки, а `схема.json` хранит порядок, места нод и отсылки.
 
 use crate::error::{AppError, Result};
-use crate::files::{self, write_atomic, Moved};
+use crate::files::{self, Moved};
 use crate::paths::{self, SERVICE};
 use crate::pins::{self, Pins};
+use crate::records::{brief, check_title, folder_for, folders, keeps_title, load_map, own_map, retitle, save_json, text_of};
 use crate::trash;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -20,8 +20,6 @@ pub const MAP: &str = "схема.json";
 pub const NODE: &str = "нода.json";
 pub const SCRIPT: &str = "сценарий.md";
 
-/// Длина имени папки. Полное название хранится в `нода.json`, а пути остаются короткими: у Windows на них предел.
-const FOLDER: usize = 60;
 const DEPTH: usize = 24;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -66,100 +64,8 @@ fn new_id() -> String {
     format!("{:x}-{:x}", trash::now(), NEXT.fetch_add(1, Ordering::Relaxed))
 }
 
-/// Имя папки для названия ноды. «Кто там?» в Windows папкой быть не может, поэтому лишние знаки убираем.
-pub fn folder_for(title: &str) -> String {
-    let swapped: String = title
-        .chars()
-        .filter_map(|c| match c {
-            ':' => Some('.'),
-            '"' => Some('\''),
-            '/' | '\\' | '|' => Some('-'),
-            '<' | '>' | '?' | '*' => None,
-            c if c.is_control() => Some(' '),
-            c => Some(c),
-        })
-        .collect();
-    let short: String = swapped.trim().chars().take(FOLDER).collect();
-    let name = short.trim_matches([' ', '.']).to_owned();
-    match paths::check_name(&name) {
-        Ok(()) => name,
-        Err(_) if name.is_empty() => "Без названия".into(),
-        Err(_) => format!("{name}_"),
-    }
-}
-
-/// Папка всё ещё носит имя, которое дала ей программа. Если её переименовали в Проводнике, верим папке.
-fn keeps_title(folder: &str, title: &str) -> bool {
-    let want = folder_for(title);
-    let tail = folder.strip_prefix(want.as_str());
-    tail.is_some_and(|t| t.is_empty() || t.strip_prefix(" (").and_then(|t| t.strip_suffix(')')).is_some_and(|n| n.parse::<u32>().is_ok()))
-}
-
-fn load_map(file: &Path) -> Option<Map<String, Value>> {
-    let text = fs::read_to_string(file).ok()?;
-    serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()
-}
-
-fn save_json(file: &Path, value: &impl Serialize) -> Result<()> {
-    let body = serde_json::to_vec_pretty(value).map_err(|e| AppError::new("badjson", e.to_string()))?;
-    write_atomic(file, &body)
-}
-
-fn text_of<'a>(map: &'a Map<String, Value>, key: &str) -> &'a str {
-    map.get(key).and_then(Value::as_str).unwrap_or("")
-}
-
-/// Первые слова сценария без знаков разметки. Заголовок берём, только если другого текста нет.
-fn brief(file: &Path) -> String {
-    let mut head = Vec::new();
-    if fs::File::open(file).and_then(|f| f.take(4096).read_to_end(&mut head)).is_err() {
-        return String::new();
-    }
-    // Обрезанную посреди буквы запись не показываем.
-    let text = String::from_utf8_lossy(&head);
-    let mut title = "";
-    let mut out = String::new();
-    for line in text.trim_start_matches('\u{feff}').lines().map(str::trim) {
-        if let Some(h) = line.strip_prefix('#') {
-            if title.is_empty() {
-                title = h.trim_start_matches('#').trim();
-            }
-            continue;
-        }
-        let line = line.trim_start_matches(['>', '-', '*', '+', ' ']).trim_start_matches("[ ]").trim_start_matches("[x]").trim();
-        if line.is_empty() {
-            if out.is_empty() {
-                continue;
-            }
-            break;
-        }
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        out.push_str(line);
-        if out.chars().count() > 200 {
-            break;
-        }
-    }
-    let raw = if out.is_empty() { title } else { &out };
-    raw.replace("**", "").replace(['*', '`', '\u{fffd}'], "").chars().take(200).collect()
-}
-
 fn is_node(dir: &Path) -> bool {
     dir.join(NODE).is_file() || dir.join(SCRIPT).is_file()
-}
-
-/// Папки внутри `dir` по имени. Ссылки на папки не открываем: они могли бы ходить по кругу.
-fn folders(dir: &Path) -> Vec<(String, PathBuf)> {
-    let Ok(items) = fs::read_dir(dir) else { return Vec::new() };
-    let mut out: Vec<_> = items
-        .flatten()
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-        .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
-        .filter(|(n, _)| !n.starts_with('.'))
-        .collect();
-    out.sort();
-    out
 }
 
 fn scan(root: &Path, dir: &Path, parent: Option<&str>, seen: &mut HashSet<String>, out: &mut Vec<Node>, depth: usize) -> Result<()> {
@@ -190,7 +96,15 @@ fn scan(root: &Path, dir: &Path, parent: Option<&str>, seen: &mut HashSet<String
         let name = if !title.is_empty() && keeps_title(&folder, title) { title.to_owned() } else { folder };
         let Some(rel) = paths::relative(root, &path) else { continue };
         let note = text_of(&map, "note").to_owned();
-        out.push(Node { id: id.clone(), path: rel, parent: parent.map(str::to_owned), name, note, brief: brief(&path.join(SCRIPT)), pins: pins::read(&map) });
+        out.push(Node {
+            id: id.clone(),
+            path: rel,
+            parent: parent.map(str::to_owned),
+            name,
+            note,
+            brief: brief(&path.join(SCRIPT)),
+            pins: pins::read(&map),
+        });
         scan(root, &path, Some(&id), seen, out, depth + 1)?;
     }
     Ok(())
@@ -301,14 +215,6 @@ fn fresh_ids(dir: &Path, ids: &mut HashMap<String, String>, depth: usize) -> Res
     Ok(())
 }
 
-fn check_title(title: &str) -> Result<&str> {
-    let title = title.trim();
-    if title.is_empty() || title.chars().count() > 160 || title.chars().any(char::is_control) {
-        return Err(AppError::new("badtitle", title));
-    }
-    Ok(title)
-}
-
 fn check_inside(path: &str) -> Result<()> {
     let mut parts = path.split('/').filter(|p| !p.is_empty());
     if parts.next() != Some(HOME) || path.split('/').any(|p| p.eq_ignore_ascii_case(SERVICE)) || parts.next().is_none() {
@@ -351,18 +257,6 @@ pub fn node_create(root: &Path, dir: &str, title: &str) -> Result<Node> {
     one(root, &path, parent)
 }
 
-/// Запись ноды для правки. Повреждённую не затираем, а откладываем рядом.
-fn own_map(dir: &Path) -> Result<Map<String, Value>> {
-    let file = dir.join(NODE);
-    if let Some(map) = load_map(&file) {
-        return Ok(map);
-    }
-    if file.exists() {
-        fs::rename(&file, dir.join("нода.broken.json"))?;
-    }
-    Ok(Map::new())
-}
-
 /// Записывает закрепления ноды.
 pub fn node_pins(root: &Path, path: &str, pins: &Pins) -> Result<Node> {
     check_inside(path)?;
@@ -370,7 +264,7 @@ pub fn node_pins(root: &Path, path: &str, pins: &Pins) -> Result<Node> {
     if !dir.is_dir() {
         return Err(AppError::new("missing", path));
     }
-    let mut map = own_map(&dir)?;
+    let mut map = own_map(&dir.join(NODE))?;
     if text_of(&map, "id").is_empty() {
         map.insert("id".into(), new_id().into());
     }
@@ -412,16 +306,8 @@ pub fn node_edit(root: &Path, path: &str, title: &str, note: &str) -> Result<Nod
     if !dir.is_dir() {
         return Err(AppError::new("missing", path));
     }
-    let folder = dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let mut map = own_map(&dir)?;
-    if !keeps_title(&folder, title) {
-        let want = folder_for(title);
-        let plain = dir.with_file_name(&want);
-        // Смена регистра букв: в Windows занятым окажется та же самая папка.
-        let to = if paths::same_file(&dir, &plain) { plain } else { paths::free_path(dir.parent().unwrap_or(root), &want, true) };
-        fs::rename(&dir, &to)?;
-        dir = to;
-    }
+    let mut map = own_map(&dir.join(NODE))?;
+    dir = retitle(dir, title)?;
     if text_of(&map, "id").is_empty() {
         map.insert("id".into(), new_id().into());
     }
@@ -464,6 +350,7 @@ pub fn node_move(root: &Path, from: &str, dir: &str, name: Option<&str>) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::records::FOLDER;
 
     fn start() -> (tempfile::TempDir, String) {
         let t = tempfile::tempdir().unwrap();
@@ -637,7 +524,10 @@ mod tests {
         let b = node_create(r, &a.path, "Б").unwrap();
         let own = format!("{}/эскиз.png", b.path);
         fs::write(r.join(&own), "x").unwrap();
-        let pins = Pins { refs: vec!["Референсы/замок.png".into(), own.clone()], lines: vec!["Реплики/Маг.md#^1".into()], ..Pins::default() };
+        let pins =
+            Pins {
+                refs: vec!["Референсы/замок.png".into(), own.clone()], lines: vec!["Реплики/Маг.md#^1".into()], ..Pins::default()
+            };
         assert_eq!(node_pins(r, &b.path, &pins).unwrap().pins, pins);
         assert_eq!(node_pins(r, "Мир", &pins).unwrap_err().code, "outside");
         // Название меняли после закрепления: ссылки на месте.

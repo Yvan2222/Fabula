@@ -3,7 +3,7 @@
 
 use crate::error::{AppError, Result};
 use crate::files::{Import, Moved, TextDoc};
-use crate::{appdata, backup, files, graph, paths, pins, project, search, trash, watch};
+use crate::{appdata, backup, cards, files, graph, models, paths, pins, project, search, trash, watch};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -97,11 +97,19 @@ pub fn file_create(open: State<'_, Open>, dir: String, name: String, folder: boo
     files::create(&open.root()?, &dir, &name, folder)
 }
 
+/// Файлы переехали: закрепления нод и карточек идут за ними.
+fn follow(root: &Path, moved: &[Moved]) {
+    graph::follow(root, moved);
+    if moved.iter().any(|m| m.from != m.to) {
+        cards::follow(root, moved);
+    }
+}
+
 #[tauri::command(async)]
 pub fn file_rename(open: State<'_, Open>, path: String, name: String) -> Result<String> {
     let root = open.root()?;
     let to = files::rename(&root, &path, &name)?;
-    graph::follow(&root, &[Moved { from: path, to: to.clone() }]);
+    follow(&root, &[Moved { from: path, to: to.clone() }]);
     Ok(to)
 }
 
@@ -109,13 +117,16 @@ pub fn file_rename(open: State<'_, Open>, path: String, name: String) -> Result<
 pub fn file_move(open: State<'_, Open>, paths: Vec<String>, dir: String) -> Result<Vec<Moved>> {
     let root = open.root()?;
     let moved = files::move_to(&root, &paths, &dir)?;
-    graph::follow(&root, &moved);
+    follow(&root, &moved);
     Ok(moved)
 }
 
 #[tauri::command(async)]
 pub fn file_duplicate(open: State<'_, Open>, path: String) -> Result<String> {
-    files::duplicate(&open.root()?, &path)
+    let root = open.root()?;
+    let to = files::duplicate(&root, &path)?;
+    cards::settle_copy(&root, &path, &to);
+    Ok(to)
 }
 
 #[tauri::command(async)]
@@ -136,17 +147,22 @@ pub fn file_adopt(open: State<'_, Open>, source: PathBuf, dir: String, mode: Imp
 /// Картинка приходит сырыми байтами, а папка и имя — в заголовках: русские буквы там закодированы процентами.
 #[tauri::command(async)]
 pub fn file_put(open: State<'_, Open>, request: tauri::ipc::Request<'_>) -> Result<String> {
-    let text = |key: &str| request.headers().get(key).and_then(|v| v.to_str().ok()).map(unescape).ok_or_else(|| AppError::new("badname", key));
+    let text =
+        |key: &str| request.headers().get(key).and_then(|v| v.to_str().ok()).map(unescape).ok_or_else(|| AppError::new("badname", key));
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err(AppError::new("notext", "")) };
     files::put(&open.root()?, &text("x-dir")?, &text("x-name")?, bytes)
 }
 
-fn unescape(s: &str) -> String {
+pub fn unescape(s: &str) -> String {
     let raw = s.as_bytes();
     let mut out = Vec::with_capacity(raw.len());
     let mut i = 0;
     while i < raw.len() {
-        let code = (raw[i] == b'%').then(|| raw.get(i + 1..i + 3)).flatten().and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
+        let code = (raw[i] == b'%')
+            .then(|| raw.get(i + 1..i + 3))
+            .flatten()
+            .and_then(|h| std::str::from_utf8(h).ok())
+            .and_then(|h| u8::from_str_radix(h, 16).ok());
         out.push(code.unwrap_or(raw[i]));
         i += if code.is_some() { 3 } else { 1 };
     }
@@ -255,7 +271,7 @@ pub fn node_create(open: State<'_, Open>, dir: String, title: String) -> Result<
 pub fn node_edit(open: State<'_, Open>, path: String, title: String, note: String) -> Result<graph::Node> {
     let root = open.root()?;
     let node = graph::node_edit(&root, &path, &title, &note)?;
-    graph::follow(&root, &[Moved { from: path, to: node.path.clone() }]);
+    follow(&root, &[Moved { from: path, to: node.path.clone() }]);
     Ok(node)
 }
 
@@ -263,13 +279,47 @@ pub fn node_edit(open: State<'_, Open>, path: String, title: String, note: Strin
 pub fn node_move(open: State<'_, Open>, from: String, dir: String, name: Option<String>) -> Result<Moved> {
     let root = open.root()?;
     let moved = graph::node_move(&root, &from, &dir, name.as_deref())?;
-    graph::follow(&root, std::slice::from_ref(&moved));
+    follow(&root, std::slice::from_ref(&moved));
     Ok(moved)
 }
 
 #[tauri::command(async)]
 pub fn node_pins(open: State<'_, Open>, path: String, pins: pins::Pins) -> Result<graph::Node> {
     graph::node_pins(&open.root()?, &path, &pins)
+}
+
+#[tauri::command(async)]
+pub fn card_all(open: State<'_, Open>) -> Result<Vec<cards::Card>> {
+    cards::all(&open.root()?)
+}
+
+#[tauri::command(async)]
+pub fn card_create(open: State<'_, Open>, section: String, title: String, view: String) -> Result<cards::Card> {
+    cards::create(&open.root()?, &section, &title, &view)
+}
+
+#[tauri::command(async)]
+pub fn card_make(open: State<'_, Open>, path: String, view: String) -> Result<cards::Card> {
+    cards::make(&open.root()?, &path, &view)
+}
+
+#[tauri::command(async)]
+pub fn card_save(open: State<'_, Open>, path: String, data: cards::Data) -> Result<cards::Card> {
+    cards::save(&open.root()?, &path, &data)
+}
+
+#[tauri::command(async)]
+pub fn card_rename(open: State<'_, Open>, path: String, title: String) -> Result<cards::Card> {
+    let root = open.root()?;
+    let card = cards::rename(&root, &path, &title)?;
+    follow(&root, &[Moved { from: path, to: card.path.clone() }]);
+    // Ссылки внутри самой карточки только что поменялись.
+    cards::read(&root, &card.path)
+}
+
+#[tauri::command(async)]
+pub fn card_model(open: State<'_, Open>, card: String, source: PathBuf, mode: Import, replace: bool) -> Result<String> {
+    models::bring(&open.root()?, &card, &source, mode, replace)
 }
 
 /// Открытые вкладки и раскрытые папки: лежат в самом проекте и переезжают вместе с ним.

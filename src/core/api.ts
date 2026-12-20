@@ -1,6 +1,7 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import type { GNode, Layout, Scheme } from './graph';
 import type { Pins } from './pins';
+import type { Card, CardData } from './world';
 import type { Change, Copy, DataFile, Hit, Listing, Moved, Project, Source, TextDoc, Trashed } from './types';
 
 export type DataKind = 'langs' | 'themes';
@@ -49,6 +50,13 @@ export const api = {
   nodeMove: (from: string, dir: string, name: string | null) => invoke<Moved>('node_move', { from, dir, name }),
 
   nodePins: (path: string, pins: Pins) => invoke<GNode>('node_pins', { path, pins }),
+
+  cards: () => invoke<Card[]>('card_all'),
+  cardCreate: (section: string, title: string, view: string) => invoke<Card>('card_create', { section, title, view }),
+  cardMake: (path: string, view: string) => invoke<Card>('card_make', { path, view }),
+  cardSave: (path: string, data: CardData) => invoke<Card>('card_save', { path, data }),
+  cardRename: (path: string, title: string) => invoke<Card>('card_rename', { path, title }),
+  cardModel: (card: string, source: string, mode: 'copy' | 'move', replace: boolean) => invoke<string>('card_model', { card, source, mode, replace }),
 
   search: (query: string) => invoke<Hit[]>('search_text', { query }),
 

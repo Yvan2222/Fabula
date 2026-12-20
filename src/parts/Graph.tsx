@@ -47,11 +47,11 @@ function Editor({ name, note, main, done, cancel }: { name: string; note: string
 /** Кнопки вокруг поля не забирают у него клавиатуру. */
 const keepFocus = (e: { target: EventTarget; preventDefault(): void }) => { if (!(e.target as HTMLElement).closest('input')) e.preventDefault(); };
 
-/** Сколько у ноды материалов: референсы, раскадровки, реплики, звуки. */
-const COUNTS: [string, IconName, string][] = [['refs', 'img', 'var(--ref)'], ['boards', 'film', 'var(--brd)'], ['lines', 'talk', 'var(--say)'], ['sounds', 'wave', 'var(--aud)']];
+/** Сколько у ноды материалов: референсы, раскадровки, реплики, звуки, карточки. */
+const COUNTS: [string, IconName, string][] = [['refs', 'img', 'var(--ref)'], ['boards', 'film', 'var(--brd)'], ['lines', 'talk', 'var(--say)'], ['sounds', 'wave', 'var(--aud)'], ['cards', 'card', 'var(--world)']];
 function Counts({ n, things }: { n: Item; things: Shelf | undefined }) {
   const t = useT();
-  const all: Record<string, number> = { refs: things?.refs.length ?? 0, boards: things?.boards.length ?? 0, lines: n.pins.lines.length, sounds: things?.sounds.length ?? 0 };
+  const all: Record<string, number> = { refs: things?.refs.length ?? 0, boards: things?.boards.length ?? 0, lines: n.pins.lines.length, sounds: things?.sounds.length ?? 0, cards: n.pins.cards.length };
   const list = COUNTS.filter(([k]) => all[k]);
   return list.length ? <span className="counts">{list.map(([k, icon, color]) => <span key={k} title={t(`node.${k}` as 'node.refs')}><Icon name={icon} size={14} color={color} width={2} />{all[k]}</span>)}</span> : null;
 }

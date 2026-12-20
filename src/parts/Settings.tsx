@@ -5,13 +5,14 @@ import { api } from '../core/api';
 import { KEYS, template, tr, useLang, useT, type Key } from '../core/i18n';
 import { ACTIONS, allowed, clashes, comboOf, type Action } from '../core/keys';
 import { COLOURS, contrast, derive, PALETTES, type Palette, type PaletteId } from '../core/look';
-import { CHOICES, paletteOf, RANGES, useSettings, useThemes, type Section, type Settings as All } from '../core/settings';
+import { CHOICES, paletteOf, RANGES, useSettings, useThemes, VIEWS, type Aspect, type Section, type Settings as All } from '../core/settings';
 import { fail, prompt, toast, useApp } from '../core/store';
+import { patchCard, useWorld } from '../core/world';
 import { Choice, Frame, Range, Switch } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { CopiesPart, TrashPart } from './History';
 
-const GROUPS: [Key, Section[]][] = [['set.group.app', ['look', 'anim', 'lang', 'keys']], ['set.group.work', ['doc', 'graph', 'sound']], ['set.group.project', ['files', 'backup']]];
+const GROUPS: [Key, Section[]][] = [['set.group.app', ['look', 'anim', 'lang', 'keys']], ['set.group.work', ['doc', 'graph', 'cards', 'models', 'sound']], ['set.group.project', ['files', 'backup']]];
 /** Слова, по которым раздел находится в поиске: названия всех его строк. */
 const WORDS: Record<Section, Key[]> = {
   look: ['look.colour', 'look.own', 'look.frames', 'look.font', 'look.corner', 'look.dense', 'look.scale'],
@@ -20,6 +21,8 @@ const WORDS: Record<Section, Key[]> = {
   keys: ACTIONS.map((a) => `action.${a}` as Key),
   doc: ['doc.size', 'doc.width', 'doc.font', 'doc.spell', 'doc.marks'],
   graph: ['graphset.grid', 'graphset.snap', 'graphset.lines', 'graphset.carry', 'graphset.dbl', 'graphset.counts', 'graphset.peek', 'graphset.peekDelay', 'graphset.peekPlay'],
+  cards: ['cardset.views', 'cardset.char', 'cardset.item', 'cardset.magic', 'cardset.place', 'cardset.other', 'cardset.tip', 'cardset.aspects'],
+  models: ['modelset.format', 'modelset.mats', 'modelset.pixels', 'modelset.light', 'modelset.up', 'modelset.spin', 'modelset.play', 'modelset.obj', 'modelset.bbmodel'],
   sound: ['sound.volume', 'sound.peek'],
   files: ['files.reopen', 'files.drop', 'files.watch', 'files.hidden'],
   backup: ['backup.save', 'backup.copies', 'backup.trash', 'copies.title', 'trash.title'],
@@ -82,6 +85,8 @@ export function SettingsScreen({ section }: { section: Section }) {
           {s.peek === 'hover' && <Range name={t('graphset.peekDelay')} value={s.peekDelay} range={RANGES.peekDelay} unit={` ${t('unit.ms')}`} set={(peekDelay) => set({ peekDelay })} />}
           {s.peek !== 'off' && <Switch name={t('graphset.peekPlay')} on={s.peekPlay} set={(peekPlay) => set({ peekPlay })} />}
         </section>}
+        {section === 'cards' && <Cards s={s} set={set} />}
+        {section === 'models' && <Models s={s} set={set} />}
         {section === 'sound' && <section>
           <Range name={t('sound.volume')} value={s.volume} range={RANGES.volume} unit=" %" set={(volume) => { set({ volume }); setVolume(volume); }} />
           <Switch name={t('sound.peek')} hint={t('sound.peekHint')} on={s.peekSound} set={(peekSound) => set({ peekSound })} />
@@ -218,6 +223,73 @@ function Anim({ s, set }: { s: All; set: Patch }) {
         <Switch name={t('anim.amb')} hint={t('anim.ambHint')} on={s.amb} set={(amb) => set({ amb })} />
         <Switch name={t('anim.flow')} hint={t('anim.flowHint')} on={s.flow} set={(flow) => set({ flow })} />
         <Switch name={t('anim.sys')} hint={t('anim.sysHint')} on={s.sysMotion} set={(sysMotion) => set({ sysMotion })} />
+      </section>
+    </>
+  );
+}
+
+function Cards({ s, set }: { s: All; set: Patch }) {
+  const t = useT();
+  const views = VIEWS.map((v) => [v, t(`opt.view.${v}`)] as const);
+  const kinds = [['cardChar', 'char'], ['cardItem', 'item'], ['cardMagic', 'magic'], ['cardPlace', 'place'], ['cardOther', 'other']] as const;
+  const change = (i: number, patch: Partial<Aspect>) => set({ aspects: s.aspects.map((a, k) => (k === i ? { ...a, ...patch } : a)) });
+  return (
+    <>
+      <section>
+        <h2 className="hd">{t('cardset.views')}</h2>
+        {kinds.map(([key, word]) => <Choice key={key} name={t(`cardset.${word}`)} value={s[key]} list={views} set={(v) => set({ [key]: v })} />)}
+      </section>
+      <section><Switch name={t('cardset.tip')} hint={t('cardset.tipHint')} on={s.cardTip} set={(cardTip) => set({ cardTip })} /></section>
+      <section>
+        <h2 className="hd">{t('cardset.aspects')}</h2>
+        <p className="mu">{t('cardset.aspectsHint')}</p>
+        <div className="aspectlist">
+          {s.aspects.map((a, i) => <AspectRow key={a.name} aspect={a} taken={s.aspects.filter((_, k) => k !== i).map((x) => x.name)} set={(p) => change(i, p)} drop={() => set({ aspects: s.aspects.filter((_, k) => k !== i) })} />)}
+        </div>
+        <div className="acts left"><button type="button" className="btn" onClick={() => { let name = t('cardset.newAspect'); for (let n = 2; s.aspects.some((a) => a.name === name); n++) name = `${t('cardset.newAspect')} ${n}`; set({ aspects: [...s.aspects, { name, color: '#b79cff' }] }); }}>{t('cardset.addAspect')}</button></div>
+      </section>
+    </>
+  );
+}
+/** Переименованный аспект меняется и в карточках открытого проекта: иначе они потеряли бы цвет. */
+function AspectRow({ aspect, taken, set, drop }: { aspect: Aspect; taken: string[]; set: (p: Partial<Aspect>) => void; drop: () => void }) {
+  const t = useT();
+  const [name, setName] = useState(aspect.name);
+  const save = () => {
+    const next = name.trim();
+    if (!next || taken.includes(next)) return setName(aspect.name);
+    if (next === aspect.name) return;
+    for (const c of useWorld.getState().all) if (c.data.aspect === aspect.name) patchCard(c.path, { aspect: next });
+    set({ name: next });
+  };
+  return (
+    <div className="aspectrow">
+      <input type="color" value={aspect.color} aria-label={`${t('card.colour')}: ${aspect.name}`} onChange={(e) => set({ color: e.target.value })} />
+      <input value={name} maxLength={40} aria-label={t('cardset.aspectName')} spellCheck={false} onChange={(e) => setName(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setName(aspect.name); } }} />
+      <button type="button" className="ib" aria-label={t('cardset.dropAspect', { name: aspect.name })} title={t('cardset.dropAspect', { name: aspect.name })} onClick={drop}><Icon name="close" size={13} width={2.2} /></button>
+    </div>
+  );
+}
+
+function Models({ s, set }: { s: All; set: Patch }) {
+  const t = useT();
+  return (
+    <>
+      <section>
+        <h2 className="hd">{t('modelset.format')}</h2>
+        <p className="mu">{t('modelset.formatHint')}</p>
+        <div className="formats" role="radiogroup" aria-label={t('modelset.format')}>
+          {CHOICES.modelFormat.map((f) => <button key={f} type="button" role="radio" aria-checked={s.modelFormat === f} onClick={() => set({ modelFormat: f })}><i /><b>{t(`opt.modelFormat.${f}`)}</b><small>{t(`modelset.${f}`)}</small></button>)}
+        </div>
+      </section>
+      <section>
+        <h2 className="hd">{t('modelset.view')}</h2>
+        <Switch name={t('modelset.mats')} hint={t('modelset.matsHint')} on={s.modelMats} set={(modelMats) => set({ modelMats })} />
+        <Choice name={t('modelset.pixels')} hint={t('modelset.pixelsHint')} value={s.modelPixels} list={opts('modelPixels')} set={(modelPixels) => set({ modelPixels })} />
+        <Choice name={t('modelset.light')} value={s.modelLight} list={opts('modelLight')} set={(modelLight) => set({ modelLight })} />
+        <Choice name={t('modelset.up')} hint={t('modelset.upHint')} value={s.modelUp} list={opts('modelUp')} set={(modelUp) => set({ modelUp })} />
+        <Switch name={t('modelset.spin')} on={s.modelSpin} set={(modelSpin) => set({ modelSpin })} />
+        <Switch name={t('modelset.play')} on={s.modelPlay} set={(modelPlay) => set({ modelPlay })} />
       </section>
     </>
   );

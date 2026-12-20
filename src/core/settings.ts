@@ -3,6 +3,16 @@ import { api } from './api';
 import { ACTIONS, DEFAULT_KEYS, type Keys } from './keys';
 import { PALETTES, parsePalette, type Palette, type PaletteId } from './look';
 
+/** Виды карточки: фигура в рост, подсказка как в игре, круг рун и широкий вид сверху. */
+export const VIEWS = ['portrait', 'tooltip', 'circle', 'panorama'] as const;
+export type ViewId = (typeof VIEWS)[number];
+/** Аспект магии: от него у карточки цвет рамки. */
+export interface Aspect { name: string; color: string }
+export const ASPECTS: Aspect[] = [
+  { name: 'Вода', color: '#5AB0FF' }, { name: 'Огонь', color: '#FF8552' }, { name: 'Земля', color: '#D0A264' }, { name: 'Воздух', color: '#BFE6EE' }, { name: 'Свет', color: '#FFD97A' },
+  { name: 'Тьма', color: '#B583FF' }, { name: 'Природа', color: '#86D174' }, { name: 'Божественный', color: '#FFF0C4' }, { name: 'Демонический', color: '#F2705C' },
+];
+
 export interface Recent { path: string; name: string }
 
 /** Варианты настроек с выбором. Первый в списке ничего не значит, обычное значение стоит в DEFAULTS. */
@@ -19,6 +29,11 @@ export const CHOICES = {
   lines: ['smooth', 'straight', 'angle'],
   dbl: ['open', 'rename'],
   peek: ['hover', 'click', 'off'],
+  cardChar: VIEWS, cardItem: VIEWS, cardMagic: VIEWS, cardPlace: VIEWS, cardOther: VIEWS,
+  modelFormat: ['obj', 'glb', 'fbx', 'bbmodel'],
+  modelLight: ['soft', 'hard', 'flat'],
+  modelPixels: ['auto', 'on', 'off'],
+  modelUp: ['y', 'z'],
 } as const;
 type Choice = { [K in keyof typeof CHOICES]: (typeof CHOICES)[K][number] };
 
@@ -36,6 +51,10 @@ export interface Settings extends Choice {
   peekDelay: number; peekPlay: boolean; peekSound: boolean; counts: boolean;
   /** Столбцы с материалами в папке ноды. */
   sides: boolean; boardOpen: boolean;
+  aspects: Aspect[];
+  /** Подсказка карточки при наведении и столбец с её настройками. */
+  cardTip: boolean; cardSide: boolean;
+  modelMats: boolean; modelSpin: boolean; modelPlay: boolean;
   reopen: boolean; watch: boolean; hidden: boolean;
   copies: number; trash: number;
   recent: Recent[];
@@ -48,6 +67,8 @@ export const DEFAULTS: Settings = {
   lang: 'ru', fallback: true, keys: DEFAULT_KEYS,
   docSize: 16, docWidth: 780, docFont: 'plain', spell: true, marks: true,
   grid: true, snap: false, lines: 'smooth', dbl: 'open', carry: true, flow: true, peek: 'hover', peekDelay: 400, peekPlay: true, peekSound: false, counts: true, sides: true, boardOpen: true,
+  aspects: ASPECTS, cardChar: 'portrait', cardItem: 'tooltip', cardMagic: 'circle', cardPlace: 'panorama', cardOther: 'tooltip', cardTip: true, cardSide: true,
+  modelFormat: 'obj', modelLight: 'soft', modelPixels: 'auto', modelUp: 'y', modelMats: true, modelSpin: true, modelPlay: true,
   save: 'now', reopen: true, drop: 'copy', watch: true, hidden: false, copies: 14, trash: 30,
   recent: [], treeOpen: true, treeWidth: 264, volume: 80,
 };
@@ -64,6 +85,8 @@ export const SECTIONS = {
   keys: ['keys'],
   doc: ['docSize', 'docWidth', 'docFont', 'spell', 'marks'],
   graph: ['lines', 'grid', 'snap', 'carry', 'dbl', 'counts', 'peek', 'peekDelay', 'peekPlay'],
+  cards: ['cardChar', 'cardItem', 'cardMagic', 'cardPlace', 'cardOther', 'cardTip', 'aspects'],
+  models: ['modelFormat', 'modelMats', 'modelPixels', 'modelLight', 'modelUp', 'modelSpin', 'modelPlay'],
   sound: ['volume', 'peekSound'],
   files: ['reopen', 'drop', 'watch', 'hidden'],
   backup: ['save', 'copies', 'trash'],
@@ -92,6 +115,10 @@ export function readSettings(text: string | null): Settings {
     }
   }
   out.own = parsePalette(raw.own);
+  if (Array.isArray(raw.aspects)) {
+    const seen = new Set<string>();
+    out.aspects = (raw.aspects as Partial<Aspect>[]).filter((a): a is Aspect => typeof a?.name === 'string' && !!a.name.trim() && /^#[0-9a-f]{6}$/i.test(a.color ?? '') && !seen.has(a.name) && !!seen.add(a.name)).slice(0, 60).map(({ name, color }) => ({ name, color }));
+  }
   const keys = (raw.keys ?? {}) as Record<string, unknown>;
   for (const a of ACTIONS) if (typeof keys[a] === 'string') out.keys[a] = keys[a];
   if (Array.isArray(raw.recent)) {

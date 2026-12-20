@@ -7,13 +7,14 @@ import { isScheme, placeOf, useSchemes } from '../core/schemes';
 import { setting } from '../core/settings';
 import { closeTab, closeTabs, fail, openFile, pin, reveal, useApp } from '../core/store';
 import { dirOf, extOf, nameOf, stemOf } from '../core/tree';
+import { cardOf, colourOf, sectionOf, useWorld, WORLD } from '../core/world';
 import { Icon, type IconName } from '../ui/Icon';
 import { iconOf, tintOf } from '../ui/fileLook';
 import { focusView } from './Tree';
 
-const label = (path: string) => placeOf(path)?.name ?? (path === CATALOG ? tr()('graph.all') : extOf(path) === 'md' ? stemOf(path) : nameOf(path));
-const icon = (path: string): IconName => (path === CATALOG ? 'grid' : isScheme(path) ? 'graph' : iconOf(path));
-const tint = (path: string) => (path === CATALOG ? 'var(--acc)' : tintOf(path));
+const label = (path: string) => placeOf(path)?.name ?? cardOf(path)?.name ?? (path === CATALOG ? tr()('graph.all') : path === WORLD ? tr()('world.title') : extOf(path) === 'md' ? stemOf(path) : nameOf(path));
+const icon = (path: string): IconName => (path === CATALOG ? 'grid' : path === WORLD ? 'globe' : cardOf(path) ? 'card' : isScheme(path) ? 'graph' : iconOf(path));
+const tint = (path: string) => { const card = cardOf(path); return path === CATALOG ? 'var(--acc)' : path === WORLD ? 'var(--world)' : card ? colourOf(card) : tintOf(path); };
 
 export function Tabs() {
   const t = useT();
@@ -21,6 +22,7 @@ export function Tabs() {
   const active = useApp((s) => s.active);
   const info = useDocs((s) => s.info);
   useSchemes((s) => s.places);
+  useWorld((s) => s.all);
   const bar = useRef<HTMLDivElement>(null);
   // Скобки важны: новый Edge возвращает из scrollIntoView обещание, а React принял бы его за функцию уборки.
   useEffect(() => {
@@ -31,7 +33,7 @@ export function Tabs() {
   // Две вкладки с одним именем различаем по папке.
   const same = (path: string) => tabs.some((x) => x.path !== path && label(x.path) === label(path));
 
-  const where = (path: string) => { const p = placeOf(path); return p ? schemeName(p.scheme) : isScheme(path) ? seriesOf(path) : dirOf(path) || '/'; };
+  const where = (path: string) => { const p = placeOf(path); return p ? schemeName(p.scheme) : isScheme(path) ? seriesOf(path) : cardOf(path) ? sectionOf(path) : dirOf(path) || '/'; };
 
   const press = (e: ReactPointer, path: string) => {
     if (e.button !== 0 || (e.target as HTMLElement).closest('.tabx')) return;
@@ -61,7 +63,7 @@ export function Tabs() {
     <div className="tabs" role="tablist" aria-label={t('tabs.label')} ref={bar} onWheel={(e) => { if (!e.deltaX) bar.current!.scrollLeft += e.deltaY; }}>
       {tabs.map(({ path, pinned }) => (
         <div
-          key={path} role="tab" data-path={path} aria-selected={active === path} tabIndex={active === path ? 0 : -1} title={path === CATALOG ? undefined : path} className={`tab ${pinned ? '' : 'peek'}`}
+          key={path} role="tab" data-path={path} aria-selected={active === path} tabIndex={active === path ? 0 : -1} title={path === CATALOG || path === WORLD ? undefined : path} className={`tab ${pinned ? '' : 'peek'}`}
           onPointerDown={(e) => press(e, path)} onDoubleClick={() => pin(path)}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') openFile(path); }}
           onMouseDown={(e) => { e.preventDefault(); if (e.button === 0) focusView(); }}
@@ -75,7 +77,7 @@ export function Tabs() {
                   { name: t('tabs.close'), keys: setting().keys.closeTab, run: () => void closeTab(path) },
                   { name: t('tabs.closeOthers'), run: () => void closeTabs((p) => p === path) },
                   { name: t('tabs.closeAll'), run: () => void closeTabs(() => false) },
-                  ...(path === CATALOG ? [] : [
+                  ...(path === CATALOG || path === WORLD ? [] : [
                     { name: t('tabs.inTree'), line: true, run: () => { reveal(path); useApp.setState({ picked: [path] }); } },
                     { name: t('tree.reveal'), run: () => void api.reveal(path).catch(fail) },
                   ]),

@@ -291,7 +291,7 @@ pub fn look(sources: &[PathBuf]) -> Result<Vec<Source>> {
 }
 
 /// Одинаковое содержимое. Большие файлы сверяем по размеру и трём кускам: начало, середина, конец.
-fn same_bytes(a: &Path, b: &Path) -> std::io::Result<bool> {
+pub fn same_bytes(a: &Path, b: &Path) -> std::io::Result<bool> {
     const PIECE: u64 = 1024 * 1024;
     const WHOLE: u64 = 64 * PIECE;
     let (ma, mb) = (fs::metadata(a)?, fs::metadata(b)?);
@@ -321,7 +321,11 @@ fn same_bytes(a: &Path, b: &Path) -> std::io::Result<bool> {
 pub fn adopt(root: &Path, from: &Path, dir: &str, mode: Import) -> Result<String> {
     if let (Ok(home), Ok(real)) = (root.canonicalize(), from.canonicalize()) {
         if let Some(rel) = paths::relative(&home, &real).filter(|r| !r.is_empty()) {
-            return if rel.split('/').any(|p| p.eq_ignore_ascii_case(paths::SERVICE)) { Err(AppError::new("outside", rel)) } else { Ok(rel) };
+            return if rel.split('/').any(|p| p.eq_ignore_ascii_case(paths::SERVICE)) {
+                Err(AppError::new("outside", rel))
+            } else {
+                Ok(rel)
+            };
         }
     }
     let name = from.file_name().ok_or_else(|| AppError::new("badname", from.to_string_lossy()))?;

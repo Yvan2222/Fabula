@@ -8,6 +8,7 @@ import '@fontsource/neucha/latin-400.css';
 import '@fontsource/pt-mono/cyrillic-400.css';
 import '@fontsource/pt-mono/latin-400.css';
 import './styles/app.css';
+import './styles/world.css';
 import './styles/frames.css';
 
 import { createRoot } from 'react-dom/client';

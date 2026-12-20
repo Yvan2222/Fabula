@@ -8,6 +8,7 @@ import { setting, useSetting } from '../core/settings';
 import { openFile, useApp } from '../core/store';
 import { kindOf, nameOf } from '../core/tree';
 import { Icon } from '../ui/Icon';
+import { ModelView } from './Model';
 import { iconOf } from '../ui/fileLook';
 
 /** Адрес файла проекта для показа. Меняется вместе с файлом, поэтому старая картинка не застревает. */
@@ -204,11 +205,11 @@ function Light({ list, i }: { list: Shot[]; i: number }) {
   const shot = list[i]!;
   const step = (by: number) => useLight.setState({ i: (i + by + list.length) % list.length });
   // У раскадровки клавиатура сразу у проигрывателя: пробел играет, стрелки листают кадры.
-  useEffect(() => { (box.current!.querySelector<HTMLElement>('.player .play') ?? box.current!).focus(); }, [shot.path]);
+  useEffect(() => { (box.current!.querySelector<HTMLElement>('.mv, .player .play') ?? box.current!).focus(); }, [shot.path]);
   return (
     <div
       ref={box} className="light" role="dialog" aria-modal="true" aria-label={nameOf(shot.path)} tabIndex={-1}
-      onClick={(e) => { if (!(e.target as HTMLElement).closest('button, img, video, input')) closeLight(); }}
+      onClick={(e) => { if (!(e.target as HTMLElement).closest('button, img, video, input, .mv')) closeLight(); }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') closeLight();
         else if (e.key === 'ArrowRight') step(1);
@@ -219,7 +220,7 @@ function Light({ list, i }: { list: Shot[]; i: number }) {
         e.stopPropagation();
       }}
     >
-      <div className="lightbox">{kindOf(shot.path) === 'image' ? <Thumb key={shot.path} path={shot.path} /> : <BoardPlayer key={shot.path} path={shot.path} fps={shot.fps} />}</div>
+      <div className="lightbox">{kindOf(shot.path) === 'model' ? <ModelView key={shot.path} path={shot.path} big /> : kindOf(shot.path) === 'image' ? <Thumb key={shot.path} path={shot.path} /> : <BoardPlayer key={shot.path} path={shot.path} fps={shot.fps} />}</div>
       <footer>
         {list.length > 1 && <button type="button" className="ib" aria-label={t('node.prev')} title={t('node.prev')} onClick={() => step(-1)}><Icon name="back" size={18} /></button>}
         <span>{nameOf(shot.path)}{list.length > 1 && <small> {i + 1} / {list.length}</small>}</span>
@@ -231,7 +232,7 @@ function Light({ list, i }: { list: Shot[]; i: number }) {
   );
 }
 function trap(e: KeyboardEvent, box: RefObject<HTMLDivElement | null>) {
-  const all = [...box.current!.querySelectorAll<HTMLElement>('button,input')];
+  const all = [...box.current!.querySelectorAll<HTMLElement>('button,input,select,.mv')];
   const edge = e.shiftKey ? all[0] : all.at(-1);
   if (document.activeElement === edge || document.activeElement === box.current) { e.preventDefault(); (e.shiftKey ? all.at(-1) : all[0])?.focus(); }
 }

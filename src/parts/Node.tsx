@@ -12,14 +12,17 @@ import { openScript, showNode, startNode, useSchemes, type Place } from '../core
 import { useSetting, useSettings } from '../core/settings';
 import { fail, openFile, reveal, useApp, type MenuItem } from '../core/store';
 import { dirOf, extOf, nameOf, stemOf } from '../core/tree';
+import { findCard, openCard, useWorld } from '../core/world';
 import { Icon } from '../ui/Icon';
 import { IconButton } from '../ui/kit';
+import { CardLink } from './CardTip';
 import { useSheet } from './Editor';
 import { Title, Trouble } from './DocParts';
 import { BoardPlayer, openLight, Thumb, useUrl } from './Media';
 
-const TINT: Record<Slot, string> = { refs: 'var(--ref)', boards: 'var(--brd)', lines: 'var(--say)', sounds: 'var(--aud)' };
-const FILES: Record<Exclude<Slot, 'lines'>, string[]> = {
+const TINT: Record<Slot, string> = { refs: 'var(--ref)', boards: 'var(--brd)', lines: 'var(--say)', sounds: 'var(--aud)', cards: 'var(--world)' };
+type FileSlot = Exclude<Slot, 'lines' | 'cards'>;
+const FILES: Record<FileSlot, string[]> = {
   refs: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif', 'mp4', 'webm', 'mov', 'm4v'],
   boards: ['mp4', 'webm', 'mov', 'm4v', 'gif', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'svg', 'avif'],
   sounds: ['wav', 'mp3', 'ogg', 'flac', 'm4a', 'aac', 'opus'],
@@ -32,28 +35,28 @@ export function useShelf(node: { path: string; pins: Pins } | undefined): Shelf 
   return useMemo(() => (node ? shelf(node, entries, tree, (p) => places.has(p)) : NONE), [node, entries, tree, places]);
 }
 
-const showMenu = (e: { clientX: number; clientY: number; preventDefault(): void; stopPropagation(): void }, items: MenuItem[]) => {
+export const showMenu = (e: { clientX: number; clientY: number; preventDefault(): void; stopPropagation(): void }, items: MenuItem[]) => {
   e.preventDefault();
   e.stopPropagation();
   useApp.setState({ menu: { x: e.clientX, y: e.clientY, items } });
 };
-function fileItems(at: Spot, slot: Exclude<Slot, 'lines'>, item: Item): MenuItem[] {
+function fileItems(at: Spot, slot: FileSlot, item: Item): MenuItem[] {
   const t = tr();
   const out: MenuItem[] = [];
   if (!item.missing) {
     out.push({ name: t('node.tab'), run: () => openFile(item.path, { pin: true }) }, { name: t('tabs.inTree'), run: () => { reveal(item.path); useSettings.getState().set({ treeOpen: true }); useApp.setState({ picked: [item.path] }); } });
     out.push({ name: t('tree.reveal'), run: () => void api.reveal(item.path).catch(fail) });
   }
-  if (!item.own && slot !== 'sounds') { const to = slot === 'refs' ? 'boards' : 'refs'; if (!item.missing && extOf(item.path)) out.push({ name: t(slot === 'refs' ? 'node.toBoards' : 'node.toRefs'), line: true, run: () => void toSlot(at, slot, to, item.pin) }); }
+  if (!item.own && slot !== 'sounds' && at.place) { const to = slot === 'refs' ? 'boards' : 'refs'; if (!item.missing && extOf(item.path)) out.push({ name: t(slot === 'refs' ? 'node.toBoards' : 'node.toRefs'), line: true, run: () => void toSlot(at, slot, to, item.pin) }); }
   out.push({ name: t(item.own ? 'node.toTrash' : 'node.unpin'), danger: item.own, line: out.length > 0, run: () => void unpin(at, slot, item) });
   return out;
 }
 
 /** Перестановка мышью внутри раздела. Двигать можно только закреплённое: у лежащего в папке порядок задаёт имя. */
-function useSort(count: number, done: (from: number, to: number) => void) {
+export function useSort(count: number, done: (from: number, to: number) => void) {
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
   const grab = (e: ReactPointer<HTMLElement>, from: number) => {
-    if (e.button !== 0 || from >= count || (e.target as HTMLElement).closest('textarea, .unpin, input')) return;
+    if (e.button !== 0 || from >= count || (e.target as HTMLElement).closest('textarea, .unpin, input, select')) return;
     const list = e.currentTarget.closest('[data-list]');
     const start = { x: e.clientX, y: e.clientY };
     let now: { from: number; to: number } | null = null;
@@ -86,13 +89,15 @@ function useSort(count: number, done: (from: number, to: number) => void) {
   return { grab, look };
 }
 
-/** Раздел ноды: заголовок, кнопка «Добавить» и место, куда можно бросить файл. */
-function Part({ at, slot, children, fold }: { at: Spot; slot: Slot; children: ReactNode; fold?: { open: boolean; set: (v: boolean) => void } }) {
+/** Раздел ноды или карточки: заголовок, кнопка «Добавить» и место, куда можно бросить файл. */
+export function Part({ at, slot, children, fold }: { at: Spot; slot: Exclude<Slot, 'cards'>; children: ReactNode; fold?: { open: boolean; set: (v: boolean) => void } }) {
   const t = useT();
   const over = useApp((s) => s.pinOver?.node === at.path && s.pinOver.slot === slot);
+  // У карточки это просто видео, а раскадровки бывают у сцен.
+  const name = t(slot === 'boards' && !at.place ? 'card.video' : `node.${slot}`);
   const pickFiles = async (directory: boolean) => {
     if (slot === 'lines') return;
-    const got = await ask(directory ? { directory: true, title: t('node.framesFolder') } : { multiple: true, title: t('node.add'), filters: [{ name: t(`node.${slot}`), extensions: FILES[slot] }] }).catch(() => null);
+    const got = await ask(directory ? { directory: true, title: t('node.framesFolder') } : { multiple: true, title: t('node.add'), filters: [{ name, extensions: FILES[slot] }] }).catch(() => null);
     const list = Array.isArray(got) ? got : got ? [got] : [];
     if (list.length) await bringTo(at, list, slot);
   };
@@ -105,29 +110,29 @@ function Part({ at, slot, children, fold }: { at: Spot; slot: Slot; children: Re
         items: [
           { name: t('node.fromProject'), run: () => openPicker(at, slot) },
           { name: t('node.fromComputer'), run: () => void pickFiles(false) },
-          ...(slot === 'boards' ? [{ name: t('node.framesFolder'), run: () => void pickFiles(true) }] : []),
+          ...(slot === 'boards' && at.place ? [{ name: t('node.framesFolder'), run: () => void pickFiles(true) }] : []),
         ],
       },
     });
   };
   return (
-    <section className={`part ${over ? 'over' : ''}`} data-slot={slot} aria-label={t(`node.${slot}`)}>
-      <header><h2 className="hd" style={{ color: TINT[slot] }}>{fold ? <button type="button" aria-expanded={fold.open} onClick={() => fold.set(!fold.open)}>{t(`node.${slot}`)}<Icon name="caret" size={11} width={2.6} turn={fold.open ? 90 : 0} /></button> : t(`node.${slot}`)}</h2><button type="button" className="btn small" onClick={(e) => add(e.currentTarget)}>{t(slot === 'lines' ? 'node.fromCatalog' : 'node.add')}</button></header>
+    <section className={`part ${over ? 'over' : ''}`} data-slot={slot} aria-label={name}>
+      <header><h2 className="hd" style={at.place && { color: TINT[slot] }}>{fold ? <button type="button" aria-expanded={fold.open} onClick={() => fold.set(!fold.open)}>{name}<Icon name="caret" size={11} width={2.6} turn={fold.open ? 90 : 0} /></button> : name}</h2><button type="button" className="btn small" onClick={(e) => add(e.currentTarget)}>{t(slot === 'lines' ? 'node.fromCatalog' : 'node.add')}</button></header>
       {fold?.open !== false && children}
     </section>
   );
 }
 
-const Cross = ({ label, run }: { label: string; run: () => void }) => (
+export const Cross = ({ label, run }: { label: string; run: () => void }) => (
   <button type="button" className="unpin" aria-label={label} title={label} onClick={(e) => { e.stopPropagation(); run(); }}><Icon name="close" size={13} width={2.4} /></button>
 );
 
-function Refs({ at, items }: { at: Spot; items: Item[] }) {
+export function Refs({ at, items, cols = 2 }: { at: Spot; items: Item[]; cols?: number }) {
   const t = useT();
   const sort = useSort(items.filter((x) => !x.own).length, (a, b) => void movePin(at, 'refs', a, b));
   const seen = items.filter((x) => !x.missing);
   const big = (x: Item) => openLight(seen.map((s) => ({ path: s.path })), seen.indexOf(x));
-  // Два столбца по очереди: высота у картинок разная, а порядок читается слева направо.
+  // Столбцы наполняются по очереди: высота у картинок разная, а порядок читается слева направо.
   const tile = (x: Item, i: number) => (
     <figure key={x.pin} data-i={i} className={`tile ${sort.look(i)} ${x.missing ? 'lost' : ''}`} onPointerDown={(e) => sort.grab(e, i)} onContextMenu={(e) => showMenu(e, [...(x.missing ? [] : [{ name: t('node.big'), run: () => big(x) }]), ...fileItems(at, 'refs', x)])}>
       <button type="button" disabled={x.missing} onClick={() => big(x)} aria-label={nameOf(x.path)}>{x.missing ? <span className="nothumb">{t('node.missing')}</span> : <Thumb path={x.path} />}</button>
@@ -137,13 +142,13 @@ function Refs({ at, items }: { at: Spot; items: Item[] }) {
   );
   return (
     <Part at={at} slot="refs">
-      {items.length > 0 && <div className="tiles" data-list="">{[0, 1].map((col) => <div key={col}>{items.map((x, i) => (i % 2 === col ? tile(x, i) : null))}</div>)}</div>}
+      {items.length > 0 && <div className="tiles" data-list="">{Array.from({ length: cols }, (_, col) => <div key={col}>{items.map((x, i) => (i % cols === col ? tile(x, i) : null))}</div>)}</div>}
       <p className="dropbox">{t('node.emptyRefs')}</p>
     </Part>
   );
 }
 
-function Boards({ at, items, peek }: { at: Spot; items: Item[]; peek: boolean }) {
+export function Boards({ at, items, peek }: { at: Spot; items: Item[]; peek?: boolean }) {
   const t = useT();
   const open = useSetting('boardOpen');
   const [pin, setPin] = useState('');
@@ -153,8 +158,8 @@ function Boards({ at, items, peek }: { at: Spot; items: Item[]; peek: boolean })
   const count = useRef(items.length);
   useEffect(() => { if (items.length > count.current) { setPin(items.filter((x) => !x.own).at(-1)?.pin ?? ''); useSettings.getState().set({ boardOpen: true }); } count.current = items.length; }, [items]);
   return (
-    <Part at={at} slot="boards" fold={now && { open, set: (boardOpen) => useSettings.getState().set({ boardOpen }) }}>
-      {!now && <p className="dropbox">{t('node.emptyBoards')}</p>}
+    <Part at={at} slot="boards" fold={now && at.place && { open, set: (boardOpen) => useSettings.getState().set({ boardOpen }) }}>
+      {!now && <p className="dropbox">{t(at.place ? 'node.emptyBoards' : 'card.emptyVideo')}</p>}
       {items.length > 1 && (
         <div className="boardtabs" data-list="" role="group" aria-label={t('node.boards')}>
           {items.map((x, i) => <button key={x.pin} type="button" data-i={i} className={sort.look(i)} aria-pressed={x === now} onPointerDown={(e) => sort.grab(e, i)} onClick={() => setPin(x.pin)} onContextMenu={(e) => showMenu(e, fileItems(at, 'boards', x))}>{stemOf(x.path)}</button>)}
@@ -164,7 +169,7 @@ function Boards({ at, items, peek }: { at: Spot; items: Item[]; peek: boolean })
         <div className="boardnow" onContextMenu={(e) => showMenu(e, [...(now.missing ? [] : [{ name: t('node.big'), run: () => openLight(items.filter((x) => !x.missing).map((x) => ({ path: x.path, fps: x.fps })), items.filter((x) => !x.missing).indexOf(now)) }]), ...fileItems(at, 'boards', now)])}>
           {now.missing ? <p className="partnote">{t('node.missing')}: {nameOf(now.path)}</p> : <BoardPlayer key={now.path} path={now.path} fps={now.fps} setFps={now.own ? undefined : (v) => void setFps(at, now.pin, v)} strip />}
           <div className="boardfoot">
-            <button type="button" className="btn small toggle" aria-pressed={peek} onClick={() => void setPeek(at, !peek)}><Icon name="pin" size={14} />{t('node.peek')}</button>
+            {peek !== undefined && <button type="button" className="btn small toggle" aria-pressed={peek} onClick={() => void setPeek(at, !peek)}><Icon name="pin" size={14} />{t('node.peek')}</button>}
             {!now.missing && <IconButton icon="expand" size={16} label={t('node.big')} onClick={() => openLight([{ path: now.path, fps: now.fps }], 0)} />}
             <IconButton icon="close" size={16} label={t(now.own ? 'node.toTrash' : 'node.unpin')} onClick={() => void unpin(at, 'boards', now)} />
           </div>
@@ -177,7 +182,7 @@ function Boards({ at, items, peek }: { at: Spot; items: Item[]; peek: boolean })
 /* Реплики */
 
 /** Поле, которое растёт вместе с текстом. */
-function Grow({ value, onChange, label, placeholder, onEnter, onBlur, focus }: { value: string; onChange: (v: string) => void; label: string; placeholder?: string; onEnter: () => void; onBlur?: () => void; focus?: (el: HTMLTextAreaElement | null) => void }) {
+export function Grow({ value, onChange, label, placeholder, onEnter, onBlur, focus, className }: { value: string; onChange: (v: string) => void; label: string; placeholder?: string; onEnter: () => void; onBlur?: () => void; focus?: (el: HTMLTextAreaElement | null) => void; className?: string }) {
   const box = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const el = box.current!;
@@ -191,7 +196,7 @@ function Grow({ value, onChange, label, placeholder, onEnter, onBlur, focus }: {
   }, [value]);
   return (
     <textarea
-      ref={(el) => { box.current = el; focus?.(el); }} rows={1} value={value} aria-label={label} placeholder={placeholder} spellCheck={useSetting('spell')}
+      ref={(el) => { box.current = el; focus?.(el); }} className={className} rows={1} value={value} aria-label={label} placeholder={placeholder} spellCheck={useSetting('spell')}
       onChange={(e) => onChange(e.target.value.replace(/\n/g, ' '))} onBlur={onBlur}
       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onEnter(); } if (e.key === 'Escape') e.currentTarget.blur(); }}
     />
@@ -204,7 +209,7 @@ function Reply({ at, pin, line, i, total, sort }: { at: Spot; pin: string; line:
   const typing = useRef(false);
   useEffect(() => { if (!typing.current) setText(line.text); }, [line.text]);
   useSchemes((s) => s.all);
-  const shared = sharedWith(line, at.place.id);
+  const shared = sharedWith(line, at.place!.id);
   const items: MenuItem[] = [
     ...(i > 0 ? [{ name: t('node.lineUp'), run: () => void movePin(at, 'lines', i, i - 1) }] : []),
     ...(i < total - 1 ? [{ name: t('node.lineDown'), run: () => void movePin(at, 'lines', i, i + 1) }] : []),
@@ -296,7 +301,7 @@ function Sound({ at, item, i, sort }: { at: Spot; item: Item; i: number; sort: R
     </div>
   );
 }
-function Sounds({ at, items }: { at: Spot; items: Item[] }) {
+export function Sounds({ at, items }: { at: Spot; items: Item[] }) {
   const t = useT();
   const sort = useSort(items.filter((x) => !x.own).length, (a, b) => void movePin(at, 'sounds', a, b));
   return (
@@ -306,11 +311,35 @@ function Sounds({ at, items }: { at: Spot; items: Item[] }) {
   );
 }
 
+/** Кто и что участвует в сцене: карточки мира. */
+function Cast({ at, pins }: { at: Spot; pins: string[] }) {
+  const t = useT();
+  const cards = useWorld((s) => s.all);
+  const over = useApp((s) => s.pinOver?.node === at.path && s.pinOver.slot === 'cards');
+  const sort = useSort(pins.length, (a, b) => void movePin(at, 'cards', a, b));
+  return (
+    <div className={`cast ${over ? 'over' : ''}`} data-slot="cards" data-list="" role="group" aria-label={t('node.cards')}>
+      <span className="mu">{t('node.cards')}</span>
+      {pins.map((pin, i) => {
+        const card = findCard(pin, cards);
+        const drop = () => void unpin(at, 'cards', { pin, path: pin, own: false }, card?.name ?? nameOf(pin));
+        const menu = [...(card ? [{ name: t('card.open'), run: () => openCard(card.path) }] : []), { name: t('node.unpin'), line: !!card, run: drop }];
+        return (
+          <span key={pin} data-i={i} className={sort.look(i)} onPointerDown={(e) => sort.grab(e, i)} onContextMenu={(e) => showMenu(e, menu)}>
+            {card ? <CardLink card={card} /> : <button type="button" className="cardlink lost" title={pin} onClick={(e) => showMenu(e, menu)}>{nameOf(pin)}: {t('node.missing').toLowerCase()}</button>}
+          </span>
+        );
+      })}
+      <button type="button" className="btn small" aria-label={t('node.addCard')} title={t('node.addCard')} onClick={() => openPicker(at, 'cards')}><Icon name="plus" size={13} width={2.2} />{!pins.length && t('node.addCard')}</button>
+    </div>
+  );
+}
+
 /** Папка ноды: слева референсы, посередине раскадровка и сценарий, справа реплики и звук. */
 export function NodePage({ doc, place, node }: { doc: Doc; place: Place; node: GNode }) {
   const t = useT();
   const path = dirOf(doc.path);
-  const at = useMemo<Spot>(() => ({ place, path }), [place, path]);
+  const at = useMemo<Spot>(() => ({ place, path, name: place.name }), [place, path]);
   const scheme = useSchemes((s) => s.all.find((x) => x.path === place.scheme));
   const places = useSchemes((s) => s.places);
   const things = useShelf(node);
@@ -330,6 +359,7 @@ export function NodePage({ doc, place, node }: { doc: Doc; place: Place; node: G
           {up && <button type="button" className="chip" title={t('node.up')} onClick={() => openScript(up.path)}><Icon name="back" size={12} turn={90} />{up.name}</button>}
           {kids.map((k) => <button key={k.id} type="button" className="chip" onClick={() => openScript(k.path)}>{k.num}. {k.name}</button>)}
           <button type="button" className="btn small" onClick={() => { showNode(place); startNode(place.scheme, place.id); }}>{t('graph.twig')}</button>
+          <Cast at={at} pins={node.pins.cards} />
         </div>
       </header>
       <div className={`nodegrid ${sides ? '' : 'alone'}`}>

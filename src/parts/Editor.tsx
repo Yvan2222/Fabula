@@ -6,14 +6,17 @@ import { useT } from '../core/i18n';
 import { placeOf, useSchemes } from '../core/schemes';
 import { useSetting, useSettings } from '../core/settings';
 import { closeTab, errorText, pin, useApp } from '../core/store';
-import { nameOf } from '../core/tree';
+import { CARD_TEXT } from '../core/pins';
+import { dirOf, nameOf } from '../core/tree';
 import { asError } from '../core/types';
+import { cardOf, useWorld } from '../core/world';
+import { CardPage } from './Card';
 import { Title, Trouble } from './DocParts';
 import { relook } from './markdown';
 import { NodePage } from './Node';
 
-/** Лист с текстом: редактор, прокрутка, переход к строке. Один и тот же на странице файла и в папке ноды. */
-export function useSheet(doc: Doc) {
+/** Лист с текстом: редактор, прокрутка, переход к строке. Один и тот же на странице файла, в папке ноды и в карточке. */
+export function useSheet(doc: Doc, focus = true) {
   const scroll = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const jump = useApp((s) => s.jump);
@@ -25,13 +28,13 @@ export function useSheet(doc: Doc) {
     const el = scroll.current!;
     el.scrollTop = doc.scroll;
     // Если файл открыли щелчком в дереве, стрелки продолжают ходить по дереву.
-    if (!document.activeElement?.closest('.tree, .veil')) view.focus();
+    if (focus && !document.activeElement?.closest('.tree, .veil')) view.focus();
     return () => {
       doc.scroll = el.scrollTop;
       docs.detach(doc);
       view.destroy();
     };
-  }, [doc]);
+  }, [doc, focus]);
 
   useEffect(() => {
     const view = docs.view;
@@ -84,11 +87,12 @@ export function Editor({ path }: { path: string }) {
   useSchemes((s) => s.places);
   const place = placeOf(path);
   const node = useSchemes((s) => (place ? s.all.find((x) => x.path === place.scheme)?.nodes.find((n) => n.id === place.id) : undefined));
+  const card = useWorld((s) => (nameOf(path) === CARD_TEXT ? s.all.find((c) => c.path === dirOf(path)) : undefined));
   useEffect(() => {
     let here = true;
-    // У ноды, которую сделали папкой в Проводнике, сценария может ещё не быть: заводим пустой.
+    // У ноды или карточки, которую сделали папкой в Проводнике, текста может ещё не быть: заводим пустой.
     const open = () => docs.open(path).catch(async (e: unknown) => {
-      if (asError(e).code !== 'missing' || !placeOf(path)) throw e;
+      if (asError(e).code !== 'missing' || !(placeOf(path) || cardOf(path))) throw e;
       await api.write(path, '', null);
       return docs.open(path);
     });
@@ -97,5 +101,6 @@ export function Editor({ path }: { path: string }) {
   }, [path]);
   if (bad) return <div className="empty"><h2 className="hd">{nameOf(path)}</h2><p>{bad}</p><button type="button" className="btn" onClick={() => void closeTab(path)}>{t('tabs.close')}</button></div>;
   if (!doc) return <div className="page" />;
+  if (card) return <CardPage doc={doc} card={card} />;
   return place && node ? <NodePage doc={doc} place={place} node={node} /> : <Page doc={doc} />;
 }

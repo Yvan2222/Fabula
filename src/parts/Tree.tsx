@@ -3,20 +3,23 @@ import { api } from '../core/api';
 import { useDocs } from '../core/docs';
 import { tr, useT } from '../core/i18n';
 import { SCRIPT, seriesOf } from '../core/graph';
-import { pinPaths } from '../core/node';
-import { isScheme, nodeNow, showNode, useSchemes } from '../core/schemes';
+import { pinPaths, spotNow, spotOf } from '../core/node';
+import { isScheme, showNode, useSchemes } from '../core/schemes';
 import { setting, useSetting, useSettings } from '../core/settings';
 import {
   closeProject, collapseAll, createFile, currentDir, duplicate, fail, fillCatalogs, move, needsCatalogs, openFile, openProject, pick, remove, rename, startDraft, toggle, useApp,
   type MenuItem,
 } from '../core/store';
 import { dirOf, isInside, nameOf, rows, stemOf, topmost, type Row } from '../core/tree';
+import { canShow, cardOf, colourOf, makeCard, openCard, sectionOf, textOf, useWorld, WORLD } from '../core/world';
 import { Icon } from '../ui/Icon';
 import { iconOf, tintOf } from '../ui/fileLook';
-import { hitAt, sameOver, spotOf } from '../ui/drop';
+import { hitAt, sameOver } from '../ui/drop';
 import { IconButton } from '../ui/kit';
+import { newCard } from './NewCard';
 import { newScheme } from './NewScheme';
 import { askFolder, newProject } from './Start';
+import { cardMenu } from './World';
 
 const HEIGHT = { tight: 25, mid: 29, loose: 35 };
 type Line = Row | { input: true; depth: number; folder: boolean; dir: string };
@@ -73,8 +76,16 @@ function fileMenu(paths: string[], isDir: boolean): MenuItem[] {
     list.push({ name: t('tree.reveal'), line: !one, run: () => void api.reveal(one).catch(fail) });
     if (one && !isDir) list.push({ name: t('tree.launch'), run: () => void api.launch(one).catch(fail) });
   }
-  const node = paths[0] && !paths.some((p) => p.startsWith('Схемы')) ? nodeNow() : null;
-  if (node) list.push({ name: t('node.pinTo', { name: node.place.name }), line: true, run: () => void pinPaths(node, paths, null) });
+  const spot = paths[0] && !paths.some((p) => p.startsWith('Схемы')) ? spotNow() : null;
+  // Карточку закрепляют в ноде, а не в ней самой.
+  if (spot && !paths.some((p) => isInside(p, spot.path)) && (spot.place || !paths.some((p) => cardOf(p)))) list.push({ name: t('node.pinTo', { name: spot.name }), line: true, run: () => void pinPaths(spot, paths, null) });
+  if (one) {
+    const deep = one.split('/').length, world = one.startsWith('Мир/') || one === 'Мир';
+    const home = useWorld.getState().all.find((c) => isInside(one, c.path));
+    if (world && isDir && deep <= 2) list.push({ name: t('card.new'), line: true, run: () => newCard({ section: sectionOf(one) || 'Персонажи' }) });
+    else if (world && isDir && !home) list.push({ name: t('card.make'), line: true, run: () => void makeCard(one) });
+    else if (!isDir && canShow(one) && !home) list.push({ name: t('card.fromModel'), line: true, run: () => newCard({ name: stemOf(one), linked: [one], ...(world && deep > 2 ? { section: sectionOf(one) } : {}) }) });
+  }
   if (one && !isDir && one.startsWith('Сценарий/')) list.push({ name: t('scheme.forScript'), line: true, run: () => newScheme(stemOf(one).split(/[,.]/)[0]!.trim()) });
   if (one && isDir && (one === 'Схемы' || /^Схемы\/[^/]+$/.test(one)) && !isScheme(one)) list.push({ name: t('graph.new'), line: true, run: () => newScheme(one === 'Схемы' ? '' : seriesOf(`${one}/x`)) });
   if (paths[0]) list.push({ name: one ? t('tree.delete') : t.n('tree.deleteMany', paths.length), keys: t('key.Delete'), danger: true, line: one !== null, run: () => void remove(paths) });
@@ -87,6 +98,8 @@ export function Tree() {
   const info = useDocs((s) => s.info);
   const places = useSchemes((s) => s.places);
   useSchemes((s) => s.all);
+  const cards = useWorld((s) => s.all);
+  const cardDirs = useMemo(() => new Map(cards.map((c) => [c.path, c])), [cards]);
   const height = HEIGHT[useSetting('dense')];
   const width = useSetting('treeWidth');
   const recent = useSetting('recent');
@@ -173,6 +186,7 @@ export function Tree() {
         if (graph) graph.focus({ preventScroll: true }); else (document.activeElement as HTMLElement | null)?.blur();
         void pinPaths(spot, topmost(what), pin.slot);
       }
+      else if (on && drop && to === WORLD) { const linked = what.filter(canShow); if (linked.length) newCard({ name: stemOf(linked[0]!), linked }); }
       else if (on && drop && to !== null) void move(what, to);
     };
     const up = () => end(true);
@@ -204,7 +218,8 @@ export function Tree() {
   const showMenu = (x: number, y: number, path: string, dir: boolean) => {
     const what = path && picked.includes(path) ? picked : path ? [path] : [''];
     if (path && !picked.includes(path)) pick([path]);
-    useApp.setState({ menu: { x, y, items: fileMenu(what, dir) } });
+    const card = what.length === 1 ? cardDirs.get(what[0]!) : undefined;
+    useApp.setState({ menu: { x, y, items: card ? cardMenu(card) : fileMenu(what, dir) } });
   };
 
   const projectMenu = (el: HTMLElement) => {
@@ -258,12 +273,13 @@ export function Tree() {
             const editing = draft?.mode === 'rename' && draft.path === path;
             const dirty = info[path]?.dirty;
             const place = dir ? places.get(path) : undefined;
-            const name = place ? `${place.num}. ${place.name}` : nameOf(path);
+            const card = dir ? cardDirs.get(path) : undefined;
+            const name = place ? `${place.num}. ${place.name}` : card?.name ?? nameOf(path);
             return (
               <div
                 key={path} id={`row-${i}`} role="treeitem" aria-level={r.depth + 1} aria-selected={picked.includes(path)} aria-expanded={dir ? open.has(path) : undefined} data-path={path}
                 data-dir={dir ? path : dirOf(path)} style={style} title={path}
-                className={`row ${picked.includes(path) ? 'picked' : ''} ${active === path ? 'now' : ''} ${over && isInside(path, over) ? 'over' : ''} ${r.depth ? '' : 'top'}`}
+                className={`row ${picked.includes(path) ? 'picked' : ''} ${active === path || (card && active === textOf(card)) ? 'now' : ''} ${over && isInside(path, over) ? 'over' : ''} ${r.depth ? '' : 'top'}`}
                 onPointerDown={(e) => !editing && press(e, r)}
                 onClick={(e) => {
                   if (editing) return;
@@ -272,16 +288,17 @@ export function Tree() {
                   if ((e.target as HTMLElement).closest('.caret')) toggle(path);
                   else if (place) { showNode(place); if (r.count && !open.has(path)) toggle(path, true); }
                   else if (isScheme(path)) { openFile(path); toggle(path, true); }
+                  else if (card) openCard(path, false);
                   else if (dir) toggle(path);
                   else openFile(path);
                 }}
-                onDoubleClick={() => { if (place && !editing) { openFile(`${path}/${SCRIPT}`, { pin: true }); focusView(); } else if ((!dir || isScheme(path)) && !editing) { openFile(path, { pin: true }); focusView(); } }}
+                onDoubleClick={() => { if (card && !editing) openCard(path); else if (place && !editing) { openFile(`${path}/${SCRIPT}`, { pin: true }); focusView(); } else if ((!dir || isScheme(path)) && !editing) { openFile(path, { pin: true }); focusView(); } }}
                 onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); if (!editing) showMenu(e.clientX, e.clientY, path, dir); }}
               >
                 <span className="caret">{dir && r.count > 0 && <Icon name="caret" size={10} width={3} turn={open.has(path) ? 90 : 0} />}</span>
-                <Icon name={dir && isScheme(path) ? 'graph' : iconOf(path, dir)} color={dir && r.depth > 0 && !place?.main && !isScheme(path) ? 'var(--mu)' : tintOf(path)} />
+                <Icon name={card ? 'card' : dir && isScheme(path) ? 'graph' : iconOf(path, dir)} color={card ? colourOf(card) : dir && r.depth > 0 && !place?.main && !isScheme(path) ? 'var(--mu)' : tintOf(path)} />
                 {editing ? (
-                  <NameInput start={place?.name ?? nameOf(path)} stem={dir ? (place?.name ?? nameOf(path)).length : stemOf(path).length} folder={dir} done={(v) => rename(path, v)} cancel={() => useApp.setState({ draft: null })} />
+                  <NameInput start={place?.name ?? card?.name ?? nameOf(path)} stem={dir ? (place?.name ?? card?.name ?? nameOf(path)).length : stemOf(path).length} folder={dir} done={(v) => rename(path, v)} cancel={() => useApp.setState({ draft: null })} />
                 ) : (
                   <span className="rowtext">{name}</span>
                 )}

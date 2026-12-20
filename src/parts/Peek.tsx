@@ -6,7 +6,9 @@ import { overlap, SCRIPT, type Box, type Item as NodeItem } from '../core/graph'
 import { useT } from '../core/i18n';
 import { indexOf, type Shelf } from '../core/pins';
 import { useApp } from '../core/store';
+import { findCard, useWorld } from '../core/world';
 import { Frame } from '../ui/kit';
+import { CardLink } from './CardTip';
 import { BoardLoop, openLight, Thumb } from './Media';
 
 /** Начало сценария ноды. Если он открыт и не сохранён, берём живой текст. */
@@ -47,6 +49,8 @@ export function Peek({ node, things, spot, room, pinned, twig, role, open, enter
   const board = node.pins.peek ? things.boards.find((b) => !b.missing) : undefined;
   const refs = things.refs.filter((r) => !r.missing);
   const few = refs.slice(0, board ? 2 : 4);
+  const cards = useWorld((s) => s.all);
+  const cast = node.pins.cards.map((p) => findCard(p, cards)).filter((c) => c !== undefined);
 
   // Встаём рядом с нодой, не накрывая её: снизу, сверху, справа, слева. Если не помещается нигде, прижимаемся к краю.
   const { w, h } = size, gap = 12;
@@ -76,6 +80,7 @@ export function Peek({ node, things, spot, room, pinned, twig, role, open, enter
             <p className="begin">{text === null ? '' : text || t('node.noText')}</p>
           </div>
         </div>
+        {cast.length > 0 && <div className="peekcast" aria-label={t('node.cards')}>{cast.map((c) => <CardLink key={c.path} card={c} />)}</div>}
         <div className="dv" />
         <div className="peekbar">
           <button type="button" className="btn small" onClick={twig}>{t('graph.twig')}</button>

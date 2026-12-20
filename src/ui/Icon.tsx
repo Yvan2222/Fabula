@@ -34,6 +34,16 @@ const PATHS = {
   next: 'M6 5v14l10-7zM18 5v14',
   pin: 'M9 3h6l-1 7 4 4H6l4-4zM12 14v7',
   expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  turn: 'M20 12a8 8 0 1 1-2.300-5.600M20 4v5h-5',
+  home: 'M4 11.500L12 4l8 7.500M6.500 9.500V20h11V9.500',
+  card: 'M5 3h14v18H5zM12 7l3.500 4.500L12 16l-3.500-4.500zM8 18.500h8',
+  globe: 'M12 3a9 9 0 1 0 .01 0zM3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18',
+  person: 'M8 3h8v7H8zM6 12h12v9H6zM10 6.500h.01M14 6.500h.01',
+  gem: 'M12 3l8 9-8 9-8-9zM12 3v18M4 12h16',
+  rune: 'M12 3a9 9 0 1 0 .01 0zM12 7l4 7H8zM12 14v3',
+  land: 'M3 19h18M5 19l5-9 4 6 2-3 4 6M16 7h.01',
+  side: 'M3 5h18v14H3zM15 5v14',
+  grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
 } as const;
 export type IconName = keyof typeof PATHS;
 
