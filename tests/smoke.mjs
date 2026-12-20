@@ -247,7 +247,8 @@ try {
   await js('document.querySelector(".world .btn.main").click()');
   await until('окно новой карточки', () => js('return document.activeElement?.closest(".modal")!=null'));
   await type('Рыцарь');
-  await press('Enter', 'Enter', 13);
+  // Отправку формы клавишей Enter порт отладки не изображает, поэтому нажимаем кнопку.
+  await js('document.querySelector(".modal .btn.main").click()');
   const knight = join(root, 'Мир', 'Персонажи', 'Рыцарь');
   await until('карточка на диске', () => existsSync(join(knight, 'карточка.json')) && existsSync(join(knight, 'карточка.md')));
   await until('страница карточки', () => js('return !!document.querySelector(".cardpage .figure")'));
