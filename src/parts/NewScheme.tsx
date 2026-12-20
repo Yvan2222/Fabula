@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useT } from '../core/i18n';
 import { seriesOf } from '../core/graph';
@@ -36,9 +36,10 @@ function Form({ start }: { start: string }) {
   const [name, setName] = useState<string | null>(null);
   const title = name ?? suggest(series.trim());
   const close = () => useNew.setState({ series: null });
+  const made = useRef(false);
   return (
-    <Modal title={t('graph.new')} close={close}>
-      <form onSubmit={async (e) => { e.preventDefault(); if (series.trim() && title.trim() && (await createScheme(series, title))) close(); }}>
+    <Modal title={t('graph.new')} close={close} next={() => (made.current ? document.querySelector<HTMLElement>('.graph') : null)}>
+      <form onSubmit={async (e) => { e.preventDefault(); if (series.trim() && title.trim() && (await createScheme(series, title))) { made.current = true; close(); } }}>
         <label className="field">{t('scheme.series')}<input data-first={start ? undefined : ''} value={series} onChange={(e) => setSeries(e.target.value)} onFocus={(e) => e.target.select()} placeholder={t('scheme.seriesPlace')} /></label>
         {list.length > 0 && <div className="chips">{list.map((x) => <button key={x} type="button" aria-pressed={x === series} onClick={() => setSeries(x)}>{x}</button>)}</div>}
         <label className="field">{t('graph.schemeName')}<input data-first={start ? '' : undefined} value={title} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} /></label>

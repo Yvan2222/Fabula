@@ -19,15 +19,17 @@ export function Frame({ children, className = '', style }: { children: ReactNode
 
 const FOCUSABLE = 'button:not(:disabled),input:not(:disabled),textarea,select,a[href],[tabindex="0"]';
 
-/** Окно поверх программы. Держит фокус внутри и возвращает его назад. */
-export function Modal({ title, close, children, wide }: { title: string; close: () => void; children: ReactNode; wide?: boolean }) {
+/** Окно поверх программы. Держит фокус внутри и возвращает его назад, а с `next` — туда, где человек продолжит работу. */
+export function Modal({ title, close, children, wide, next }: { title: string; close: () => void; children: ReactNode; wide?: boolean; next?: () => HTMLElement | null }) {
   const box = useRef<HTMLDivElement>(null);
   const id = useId();
+  const to = useRef(next);
+  to.current = next;
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     const el = box.current!;
     (el.querySelector<HTMLElement>('[data-first]') ?? el.querySelector<HTMLElement>(FOCUSABLE) ?? el).focus();
-    return () => before?.focus?.();
+    return () => (to.current?.() ?? before)?.focus?.({ preventScroll: true });
   }, []);
   return (
     <div className="veil" onPointerDown={(e) => e.target === e.currentTarget && close()}>
