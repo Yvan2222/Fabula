@@ -1,0 +1,70 @@
+name: Сборка
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: npm ci
+      - name: Проверки окна
+        run: npm test
+      - name: Проверки ядра
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+
+      - name: Установщик
+        run: npm run tauri build
+
+      - name: Запуск готовой программы
+        shell: pwsh
+        run: |
+          cargo install tauri-driver --locked
+          node tests/smoke.mjs "$PWD\src-tauri\target\release\fabula.exe" shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Имя файла без русских букв
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ready | Out-Null
+          Copy-Item (Get-ChildItem src-tauri\target\release\bundle\nsis\*-setup.exe | Select-Object -First 1) ready\Fabula-setup.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fabula-Windows
+          path: ready/Fabula-setup.exe
+          retention-days: 90
+
+      - name: Выпуск
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME ready/Fabula-setup.exe --title "Фабула $env:GITHUB_REF_NAME" --generate-notes
