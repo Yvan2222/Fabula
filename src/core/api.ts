@@ -1,6 +1,7 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import type { GNode, Layout, Scheme } from './graph';
-import type { Change, Copy, DataFile, Hit, Listing, Moved, Project, TextDoc, Trashed } from './types';
+import type { Pins } from './pins';
+import type { Change, Copy, DataFile, Hit, Listing, Moved, Project, Source, TextDoc, Trashed } from './types';
 
 export type DataKind = 'langs' | 'themes';
 
@@ -21,6 +22,9 @@ export const api = {
   move: (paths: string[], dir: string) => invoke<Moved[]>('file_move', { paths, dir }),
   duplicate: (path: string) => invoke<string>('file_duplicate', { path }),
   import: (sources: string[], dir: string, mode: 'copy' | 'move') => invoke<string[]>('file_import', { sources, dir, mode }),
+  look: (sources: string[]) => invoke<Source[]>('source_look', { sources }),
+  adopt: (source: string, dir: string, mode: 'copy' | 'move') => invoke<string>('file_adopt', { source, dir, mode }),
+  put: (dir: string, name: string, bytes: Uint8Array) => invoke<string>('file_put', bytes, { headers: { 'x-dir': encodeURIComponent(dir), 'x-name': encodeURIComponent(name) } }),
   reveal: (path: string) => invoke<void>('file_reveal', { path }),
   launch: (path: string) => invoke<void>('file_launch', { path }),
 
@@ -43,6 +47,8 @@ export const api = {
   nodeCreate: (dir: string, title: string) => invoke<GNode>('node_create', { dir, title }),
   nodeEdit: (path: string, title: string, note: string) => invoke<GNode>('node_edit', { path, title, note }),
   nodeMove: (from: string, dir: string, name: string | null) => invoke<Moved>('node_move', { from, dir, name }),
+
+  nodePins: (path: string, pins: Pins) => invoke<GNode>('node_pins', { path, pins }),
 
   search: (query: string) => invoke<Hit[]>('search_text', { query }),
 

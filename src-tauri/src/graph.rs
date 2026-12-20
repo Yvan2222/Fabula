@@ -5,6 +5,7 @@
 use crate::error::{AppError, Result};
 use crate::files::{self, write_atomic, Moved};
 use crate::paths::{self, SERVICE};
+use crate::pins::{self, Pins};
 use crate::trash;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -50,6 +51,7 @@ pub struct Node {
     pub note: String,
     /// Начало сценария: показываем, если подписи нет.
     pub brief: String,
+    pub pins: Pins,
 }
 
 #[derive(Debug, Serialize)]
@@ -188,7 +190,7 @@ fn scan(root: &Path, dir: &Path, parent: Option<&str>, seen: &mut HashSet<String
         let name = if !title.is_empty() && keeps_title(&folder, title) { title.to_owned() } else { folder };
         let Some(rel) = paths::relative(root, &path) else { continue };
         let note = text_of(&map, "note").to_owned();
-        out.push(Node { id: id.clone(), path: rel, parent: parent.map(str::to_owned), name, note, brief: brief(&path.join(SCRIPT)) });
+        out.push(Node { id: id.clone(), path: rel, parent: parent.map(str::to_owned), name, note, brief: brief(&path.join(SCRIPT)), pins: pins::read(&map) });
         scan(root, &path, Some(&id), seen, out, depth + 1)?;
     }
     Ok(())
@@ -262,6 +264,10 @@ pub fn copy(root: &Path, path: &str, name: &str) -> Result<String> {
         files::copy_tree(&from, &to)?;
         let mut ids = HashMap::new();
         fresh_ids(&to, &mut ids, 0)?;
+        // Файлы внутри папок нод скопировались вместе со схемой: ссылки копии ведут на копии.
+        if let (Some(from), Some(to_rel)) = (paths::relative(root, &from), paths::relative(root, &to)) {
+            follow_in(&to, &[Moved { from, to: to_rel }], 0);
+        }
         let old = read_layout(&to);
         let swap = |id: &String| ids.get(id).cloned();
         let layout = Layout {
@@ -322,6 +328,7 @@ fn one(root: &Path, dir: &Path, parent: Option<String>) -> Result<Node> {
         name: if !title.is_empty() && keeps_title(&folder, title) { title.to_owned() } else { folder },
         note: text_of(&map, "note").to_owned(),
         brief: brief(&dir.join(SCRIPT)),
+        pins: pins::read(&map),
     })
 }
 
@@ -344,6 +351,59 @@ pub fn node_create(root: &Path, dir: &str, title: &str) -> Result<Node> {
     one(root, &path, parent)
 }
 
+/// Запись ноды для правки. Повреждённую не затираем, а откладываем рядом.
+fn own_map(dir: &Path) -> Result<Map<String, Value>> {
+    let file = dir.join(NODE);
+    if let Some(map) = load_map(&file) {
+        return Ok(map);
+    }
+    if file.exists() {
+        fs::rename(&file, dir.join("нода.broken.json"))?;
+    }
+    Ok(Map::new())
+}
+
+/// Записывает закрепления ноды.
+pub fn node_pins(root: &Path, path: &str, pins: &Pins) -> Result<Node> {
+    check_inside(path)?;
+    let dir = paths::resolve(root, path)?;
+    if !dir.is_dir() {
+        return Err(AppError::new("missing", path));
+    }
+    let mut map = own_map(&dir)?;
+    if text_of(&map, "id").is_empty() {
+        map.insert("id".into(), new_id().into());
+    }
+    pins::write(&mut map, pins);
+    save_json(&dir.join(NODE), &map)?;
+    one(root, &dir, None)
+}
+
+/// Файлы проекта переехали: закрепления во всех нодах идут за ними.
+/// Ноду, которую не удалось записать, пропускаем: сам перенос уже случился, и отменять его из-за неё нельзя.
+pub fn follow(root: &Path, moved: &[Moved]) {
+    let moved: Vec<_> = moved.iter().filter(|m| m.from != m.to).map(|m| Moved { from: m.from.clone(), to: m.to.clone() }).collect();
+    if !moved.is_empty() {
+        follow_in(&root.join(HOME), &moved, 0);
+    }
+}
+
+fn follow_in(dir: &Path, moved: &[Moved], depth: usize) {
+    for (_, path) in folders(dir) {
+        let file = path.join(NODE);
+        if let Some(mut map) = load_map(&file) {
+            let mut pins = pins::read(&map);
+            if pins::follow(&mut pins, moved) {
+                pins::write(&mut map, &pins);
+                let _ = save_json(&file, &map);
+            }
+        }
+        if depth < DEPTH + 4 {
+            follow_in(&path, moved, depth + 1);
+        }
+    }
+}
+
 /// Новое название или подпись. Вместе с названием меняется и папка.
 pub fn node_edit(root: &Path, path: &str, title: &str, note: &str) -> Result<Node> {
     check_inside(path)?;
@@ -353,11 +413,7 @@ pub fn node_edit(root: &Path, path: &str, title: &str, note: &str) -> Result<Nod
         return Err(AppError::new("missing", path));
     }
     let folder = dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let found = load_map(&dir.join(NODE));
-    if found.is_none() && dir.join(NODE).exists() {
-        fs::rename(dir.join(NODE), dir.join("нода.broken.json"))?;
-    }
-    let mut map = found.unwrap_or_default();
+    let mut map = own_map(&dir)?;
     if !keeps_title(&folder, title) {
         let want = folder_for(title);
         let plain = dir.with_file_name(&want);
@@ -571,5 +627,29 @@ mod tests {
         assert_eq!(fs::read_to_string(file.with_file_name("нода.broken.json")).unwrap(), "{\"note\": \"важно");
         assert_eq!(all(r).unwrap()[0].nodes[0].note, "заново");
         assert_eq!(save(r, "Схемы/Серия 1", &Layout::default()).unwrap_err().code, "missing");
+    }
+
+    #[test]
+    fn pins_live_in_the_node_and_follow_files() {
+        let (t, p) = start();
+        let r = t.path();
+        let a = node_create(r, &p, "А").unwrap();
+        let b = node_create(r, &a.path, "Б").unwrap();
+        let own = format!("{}/эскиз.png", b.path);
+        fs::write(r.join(&own), "x").unwrap();
+        let pins = Pins { refs: vec!["Референсы/замок.png".into(), own.clone()], lines: vec!["Реплики/Маг.md#^1".into()], ..Pins::default() };
+        assert_eq!(node_pins(r, &b.path, &pins).unwrap().pins, pins);
+        assert_eq!(node_pins(r, "Мир", &pins).unwrap_err().code, "outside");
+        // Название меняли после закрепления: ссылки на месте.
+        assert_eq!(node_edit(r, &b.path, "Б", "подпись").unwrap().pins, pins);
+        follow(r, &[Moved { from: "Референсы".into(), to: "Материалы/Референсы".into() }]);
+        assert_eq!(all(r).unwrap()[0].nodes[1].pins.refs, ["Материалы/Референсы/замок.png".to_owned(), own.clone()]);
+        // Копия схемы ссылается на свои копии файлов, а общий материал остаётся общим.
+        let q = copy(r, &p, "Копия").unwrap();
+        let new = all(r).unwrap().into_iter().find(|s| s.path == q).unwrap();
+        assert_eq!(new.nodes[1].pins.refs, ["Материалы/Референсы/замок.png".to_owned(), own.replace(&p, &q)]);
+        assert!(r.join(&new.nodes[1].pins.refs[1]).is_file());
+        let old = all(r).unwrap().into_iter().find(|s| s.path == p).unwrap();
+        assert_eq!(old.nodes[1].pins.refs[1], own, "исходная схема не изменилась");
     }
 }

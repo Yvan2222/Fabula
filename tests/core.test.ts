@@ -111,7 +111,7 @@ describe('язык', () => {
   });
   it('лишних строк нет', () => {
     const code = src('src').join('\n');
-    const made = /^(opt|pal|ink|style|action|set|err|trouble)\./;
+    const made = /^(opt|pal|ink|style|action|set|err|trouble|pick)\.|^node\.(refs|boards|lines|sounds)$/;
     const unused = KEYS.filter((k) => !made.test(k) && !code.includes(`'${k.replace(/\.(one|few|many)$/, '')}'`));
     expect(unused).toEqual([]);
   });

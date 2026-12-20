@@ -3,15 +3,17 @@ import { api } from '../core/api';
 import { useDocs } from '../core/docs';
 import { tr, useT } from '../core/i18n';
 import { SCRIPT, seriesOf } from '../core/graph';
-import { isScheme, showNode, useSchemes } from '../core/schemes';
+import { pinPaths } from '../core/node';
+import { isScheme, nodeNow, showNode, useSchemes } from '../core/schemes';
 import { setting, useSetting, useSettings } from '../core/settings';
 import {
   closeProject, collapseAll, createFile, currentDir, duplicate, fail, fillCatalogs, move, needsCatalogs, openFile, openProject, pick, remove, rename, startDraft, toggle, useApp,
   type MenuItem,
 } from '../core/store';
-import { dirOf, isInside, nameOf, rows, stemOf, type Row } from '../core/tree';
+import { dirOf, isInside, nameOf, rows, stemOf, topmost, type Row } from '../core/tree';
 import { Icon } from '../ui/Icon';
 import { iconOf, tintOf } from '../ui/fileLook';
+import { hitAt, sameOver, spotOf } from '../ui/drop';
 import { IconButton } from '../ui/kit';
 import { newScheme } from './NewScheme';
 import { askFolder, newProject } from './Start';
@@ -71,6 +73,8 @@ function fileMenu(paths: string[], isDir: boolean): MenuItem[] {
     list.push({ name: t('tree.reveal'), line: !one, run: () => void api.reveal(one).catch(fail) });
     if (one && !isDir) list.push({ name: t('tree.launch'), run: () => void api.launch(one).catch(fail) });
   }
+  const node = paths[0] && !paths.some((p) => p.startsWith('Схемы')) ? nodeNow() : null;
+  if (node) list.push({ name: t('node.pinTo', { name: node.place.name }), line: true, run: () => void pinPaths(node, paths, null) });
   if (one && !isDir && one.startsWith('Сценарий/')) list.push({ name: t('scheme.forScript'), line: true, run: () => newScheme(stemOf(one).split(/[,.]/)[0]!.trim()) });
   if (one && isDir && (one === 'Схемы' || /^Схемы\/[^/]+$/.test(one)) && !isScheme(one)) list.push({ name: t('graph.new'), line: true, run: () => newScheme(one === 'Схемы' ? '' : seriesOf(`${one}/x`)) });
   if (paths[0]) list.push({ name: one ? t('tree.delete') : t.n('tree.deleteMany', paths.length), keys: t('key.Delete'), danger: true, line: one !== null, run: () => void remove(paths) });
@@ -140,7 +144,8 @@ export function Tree() {
       if (!on && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < 6) return;
       on = true;
       setDrag({ x: ev.clientX, y: ev.clientY, n: what.length, name: nameOf(path) });
-      const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('[data-dir]')?.dataset.dir;
+      const { dir: hit, pin } = hitAt(ev.clientX, ev.clientY);
+      if (!sameOver(pin, useApp.getState().pinOver)) useApp.setState({ pinOver: pin });
       const next = hit !== undefined && !what.some((p) => isInside(hit, p)) ? hit : null;
       if (next === useApp.getState().over) return;
       useApp.setState({ over: next });
@@ -152,8 +157,8 @@ export function Tree() {
       removeEventListener('pointerup', up);
       removeEventListener('keydown', esc, true);
       clearTimeout(wait);
-      const to = useApp.getState().over;
-      useApp.setState({ over: null });
+      const { over: to, pinOver: pin } = useApp.getState();
+      useApp.setState({ over: null, pinOver: null });
       setDrag(null);
       if (on) {
         // Отпускание кнопки после переноса не должно открыть файл.
@@ -161,7 +166,14 @@ export function Tree() {
         addEventListener('click', eat, true);
         setTimeout(() => removeEventListener('click', eat, true), 0);
       }
-      if (on && drop && to !== null) void move(what, to);
+      const spot = pin && spotOf(pin.node);
+      if (on && drop && spot) {
+        // Клавиатура идёт туда, куда бросили: Ctrl+Z сразу после этого должен отменить закрепление.
+        const graph = document.querySelector<HTMLElement>('.graph');
+        if (graph) graph.focus({ preventScroll: true }); else (document.activeElement as HTMLElement | null)?.blur();
+        void pinPaths(spot, topmost(what), pin.slot);
+      }
+      else if (on && drop && to !== null) void move(what, to);
     };
     const up = () => end(true);
     const esc = (k: globalThis.KeyboardEvent) => { if (k.key === 'Escape') { k.stopPropagation(); end(false); } };

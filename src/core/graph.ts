@@ -1,10 +1,11 @@
+import { NO_PINS, type Pins } from './pins';
 import { nameOf } from './tree';
 
 /** Логика схемы без экрана: номера, места, линии, раскладка. */
 
 export type Point = [number, number];
 export interface Layout { order: string[]; at: Record<string, Point>; links: [string, string][]; [more: string]: unknown }
-export interface GNode { id: string; path: string; parent: string | null; name: string; note: string; brief: string }
+export interface GNode { id: string; path: string; parent: string | null; name: string; note: string; brief: string; pins: Pins }
 export interface Scheme { path: string; layout: Layout; nodes: GNode[] }
 export interface Item extends GNode { x: number; y: number; w: number; h: number; main: boolean; num: string; depth: number; kids: string[] }
 export interface Model { items: Map<string, Item>; mains: string[]; links: [string, string][] }
@@ -18,15 +19,21 @@ export const GRID = 22;
 /** Ушко с номером сверху входит в высоту. */
 export const TAB = 20;
 const MAIN = [200, 126] as const;
-const TWIG = [170, 84] as const;
+const TWIG = [170, 98] as const;
 const STEP = 290;
 const DROP = 220;
-const LEVEL = 140;
+const LEVEL = 154;
 /** Промежуток между рядами раскладки: по нему линия переходит на новый ряд. */
 const ROW = 110;
 
 export const seriesOf = (path: string) => path.split('/').slice(1, -1).join('/');
 export const schemeName = (path: string) => nameOf(path);
+
+/** Нода-заготовка для поля: её ещё нет на диске. */
+export const ghostNode = (at: Point, parent: string | null): Item => {
+  const [w, h] = parent ? TWIG : MAIN;
+  return { id: '', path: '', parent, name: '', note: '', brief: '', pins: NO_PINS, num: '', depth: parent ? 1 : 0, kids: [], main: !parent, x: at[0], y: at[1], w, h };
+};
 
 /** Собирает схему: порядок, номера и места. Нода без места получает его рядом со своими. */
 export function model(s: Scheme): Model {

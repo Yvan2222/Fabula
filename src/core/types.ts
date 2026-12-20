@@ -2,6 +2,7 @@ export interface Entry { path: string; dir: boolean; size: number; time: number 
 export interface Listing { entries: Entry[]; truncated: boolean }
 export interface Project { path: string; name: string }
 export interface TextDoc { text: string; hash: string; encoding: string; time: number }
+export interface Source { path: string; dir: boolean; files: string[] }
 export interface Moved { from: string; to: string }
 export interface Trashed { id: string; path: string; dir: boolean; time: number }
 export interface Copy { id: string; files: number; size: number }

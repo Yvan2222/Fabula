@@ -5,6 +5,7 @@ import {
   CATALOG, family, inside, makeRoom, model, reorder, rootOf, SCRIPT, seriesOf, settle, spotMain, spotTwig, schemeName, tops, type Layout, type Model, type Point, type Scheme, type View,
 } from './graph';
 import { tr } from './i18n';
+import { followPins, type Pins } from './pins';
 import { applyMoved, closeInside, fail, openFile, rebuildTree, refresh, toast, useApp } from './store';
 import { dirOf, isInside, nameOf } from './tree';
 import type { Moved } from './types';
@@ -13,7 +14,9 @@ import type { Moved } from './types';
 export interface DraftNode { parent: string | null; after: string | null; at: Point; room: Record<string, Point> }
 /** Что известно о папке ноды в дереве, вкладках и поиске. */
 export interface Place { name: string; num: string; main: boolean; scheme: string; id: string }
-interface Step { before: Layout; after: Layout; undo?: () => Promise<unknown>; redo?: () => Promise<unknown> }
+/** Закрепления храним данными, а не функциями: файлы переезжают, и прошлые шаги должны идти за ними. */
+interface PinStep { id: string; before: Pins; after: Pins }
+interface Step { before: Layout; after: Layout; pins?: PinStep; undo?: () => Promise<unknown>; redo?: () => Promise<unknown> }
 interface Stack { done: Step[]; undone: Step[] }
 
 interface State {
@@ -133,7 +136,7 @@ export const settled = () => queue;
 
 function commit(path: string, step: Step) {
   set((s) => ({ stacks: { ...s.stacks, [path]: { done: [...(s.stacks[path]?.done ?? []).slice(-99), step], undone: [] } } }));
-  setLayout(path, step.after);
+  if (step.after !== step.before) setLayout(path, step.after);
 }
 
 async function travel(path: string, back: boolean) {
@@ -142,11 +145,12 @@ async function travel(path: string, back: boolean) {
     const step = (back ? stack?.done : stack?.undone)?.at(-1);
     if (!stack || !step) return;
     await (back ? step.undo : step.redo)?.();
+    if (step.pins) await writePins(path, step.pins.id, back ? step.pins.before : step.pins.after);
     set((s) => ({
       draft: null, edit: null,
       stacks: { ...s.stacks, [path]: back ? { done: stack.done.slice(0, -1), undone: [...stack.undone, step] } : { done: [...stack.done, step], undone: stack.undone.slice(0, -1) } },
     }));
-    setLayout(path, back ? step.before : step.after);
+    if (step.before !== step.after) setLayout(path, back ? step.before : step.after);
     if (step.undo) await refresh();
   });
 }
@@ -252,6 +256,39 @@ export async function editNode(path: string, id: string, title: string, note: st
   return ok;
 }
 
+/** Пишет закрепления и сразу показывает их, не дожидаясь чтения диска. */
+async function writePins(path: string, id: string, pins: Pins) {
+  const node = schemeAt(path)?.nodes.find((n) => n.id === id);
+  if (!node) return;
+  const { pins: got } = await api.nodePins(node.path, pins);
+  ticket++;
+  set((s) => ({ all: s.all.map((x) => (x.path === path ? { ...x, nodes: x.nodes.map((n) => (n.id === id ? { ...n, pins: got } : n)) } : x)) }));
+}
+/** Меняет закрепления ноды. `change` возвращает `null`, если менять нечего. */
+export async function setPins(path: string, id: string, change: (pins: Pins) => Pins | null): Promise<boolean> {
+  let done = false;
+  await inTurn(path, async (s) => {
+    const before = s.nodes.find((n) => n.id === id)?.pins;
+    const after = before && change(before);
+    if (!after) return;
+    await writePins(path, id, after);
+    commit(path, { before: s.layout, after: s.layout, pins: { id, before, after } });
+    done = true;
+  });
+  return done;
+}
+/** Отмена на странице ноды: только закрепления этой ноды, чтобы схема не менялась, пока её не видно. */
+export function stepPins(path: string, id: string, back: boolean) {
+  const stack = get().stacks[path];
+  const step = (back ? stack?.done : stack?.undone)?.at(-1);
+  if (step?.pins?.id === id) void travel(path, back);
+}
+/** Файлы проекта переехали: ядро уже поправило ссылки на диске, здесь догоняем прошлые шаги. */
+export function movedFiles(moved: Moved[]) {
+  const go = (x: Step): Step => (x.pins ? { ...x, pins: { ...x.pins, before: followPins(x.pins.before, moved), after: followPins(x.pins.after, moved) } } : x);
+  set((s) => ({ stacks: Object.fromEntries(Object.entries(s.stacks).map(([k, v]) => [k, { done: v.done.map(go), undone: v.undone.map(go) }])) }));
+}
+
 export function moveNodes(path: string, at: Record<string, Point>): Promise<void> {
   return inTurn(path, async (s) => { if (Object.keys(at).length) commit(path, { before: s.layout, after: withAt(s.layout, at) }); });
 }
@@ -348,6 +385,17 @@ export async function copyScheme(path: string) {
   } catch (e) {
     fail(e);
   }
+}
+
+/** Нода, с которой человек сейчас работает: открытая папка или единственная выбранная на схеме. */
+export function nodeNow(): { place: Place; path: string } | null {
+  const { active } = useApp.getState();
+  const open = active ? placeOf(active) : undefined;
+  if (active && open) return { place: open, path: nameOf(active) === SCRIPT ? dirOf(active) : active };
+  const s = schemeAt(active);
+  const node = s && get().sel.length === 1 ? s.nodes.find((n) => n.id === get().sel[0]) : undefined;
+  const place = node && get().places.get(node.path);
+  return place ? { place, path: node.path } : null;
 }
 
 /** Показывает ноду на её схеме. */

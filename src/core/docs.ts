@@ -31,7 +31,8 @@ const DELAY = { now: 500, sec: 10_000, min: 60_000 };
 
 export function countWords(doc: Text): { words: number; chars: number } {
   let words = 0, chars = 0;
-  for (const line of doc.iterLines()) {
+  for (const raw of doc.iterLines()) {
+    const line = raw.replace(/\s\^[A-Za-z0-9-]+$/, ''); // метка реплики — не слово
     words += line.match(/[\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*/gu)?.length ?? 0;
     chars += line.length;
   }

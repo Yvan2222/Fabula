@@ -3,7 +3,7 @@
 
 use crate::error::{AppError, Result};
 use crate::files::{Import, Moved, TextDoc};
-use crate::{appdata, backup, files, graph, paths, project, search, trash, watch};
+use crate::{appdata, backup, files, graph, paths, pins, project, search, trash, watch};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -99,12 +99,18 @@ pub fn file_create(open: State<'_, Open>, dir: String, name: String, folder: boo
 
 #[tauri::command(async)]
 pub fn file_rename(open: State<'_, Open>, path: String, name: String) -> Result<String> {
-    files::rename(&open.root()?, &path, &name)
+    let root = open.root()?;
+    let to = files::rename(&root, &path, &name)?;
+    graph::follow(&root, &[Moved { from: path, to: to.clone() }]);
+    Ok(to)
 }
 
 #[tauri::command(async)]
 pub fn file_move(open: State<'_, Open>, paths: Vec<String>, dir: String) -> Result<Vec<Moved>> {
-    files::move_to(&open.root()?, &paths, &dir)
+    let root = open.root()?;
+    let moved = files::move_to(&root, &paths, &dir)?;
+    graph::follow(&root, &moved);
+    Ok(moved)
 }
 
 #[tauri::command(async)]
@@ -115,6 +121,36 @@ pub fn file_duplicate(open: State<'_, Open>, path: String) -> Result<String> {
 #[tauri::command(async)]
 pub fn file_import(open: State<'_, Open>, sources: Vec<PathBuf>, dir: String, mode: Import) -> Result<Vec<String>> {
     files::import(&open.root()?, &sources, &dir, mode)
+}
+
+#[tauri::command(async)]
+pub fn source_look(sources: Vec<PathBuf>) -> Result<Vec<files::Source>> {
+    files::look(&sources)
+}
+
+#[tauri::command(async)]
+pub fn file_adopt(open: State<'_, Open>, source: PathBuf, dir: String, mode: Import) -> Result<String> {
+    files::adopt(&open.root()?, &source, &dir, mode)
+}
+
+/// Картинка приходит сырыми байтами, а папка и имя — в заголовках: русские буквы там закодированы процентами.
+#[tauri::command(async)]
+pub fn file_put(open: State<'_, Open>, request: tauri::ipc::Request<'_>) -> Result<String> {
+    let text = |key: &str| request.headers().get(key).and_then(|v| v.to_str().ok()).map(unescape).ok_or_else(|| AppError::new("badname", key));
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err(AppError::new("notext", "")) };
+    files::put(&open.root()?, &text("x-dir")?, &text("x-name")?, bytes)
+}
+
+fn unescape(s: &str) -> String {
+    let raw = s.as_bytes();
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        let code = (raw[i] == b'%').then(|| raw.get(i + 1..i + 3)).flatten().and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
+        out.push(code.unwrap_or(raw[i]));
+        i += if code.is_some() { 3 } else { 1 };
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn shell(r: std::result::Result<(), tauri_plugin_opener::Error>) -> Result<()> {
@@ -217,12 +253,23 @@ pub fn node_create(open: State<'_, Open>, dir: String, title: String) -> Result<
 
 #[tauri::command(async)]
 pub fn node_edit(open: State<'_, Open>, path: String, title: String, note: String) -> Result<graph::Node> {
-    graph::node_edit(&open.root()?, &path, &title, &note)
+    let root = open.root()?;
+    let node = graph::node_edit(&root, &path, &title, &note)?;
+    graph::follow(&root, &[Moved { from: path, to: node.path.clone() }]);
+    Ok(node)
 }
 
 #[tauri::command(async)]
 pub fn node_move(open: State<'_, Open>, from: String, dir: String, name: Option<String>) -> Result<Moved> {
-    graph::node_move(&open.root()?, &from, &dir, name.as_deref())
+    let root = open.root()?;
+    let moved = graph::node_move(&root, &from, &dir, name.as_deref())?;
+    graph::follow(&root, std::slice::from_ref(&moved));
+    Ok(moved)
+}
+
+#[tauri::command(async)]
+pub fn node_pins(open: State<'_, Open>, path: String, pins: pins::Pins) -> Result<graph::Node> {
+    graph::node_pins(&open.root()?, &path, &pins)
 }
 
 /// Открытые вкладки и раскрытые папки: лежат в самом проекте и переезжают вместе с ним.
@@ -292,4 +339,13 @@ pub fn data_reveal(app: AppHandle, kind: String) -> Result<()> {
     let dir = data_dir(&app, &kind)?;
     std::fs::create_dir_all(&dir)?;
     shell(app.opener().open_path(dir.to_string_lossy(), None::<&str>))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn russian_names_in_headers() {
+        assert_eq!(super::unescape("%D0%A0%D0%B5%D1%84/a%20b.png"), "Реф/a b.png");
+        assert_eq!(super::unescape("100%"), "100%");
+    }
 }

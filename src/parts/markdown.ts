@@ -51,6 +51,7 @@ class Check extends WidgetType {
 const rule = Decoration.replace({ widget: new Rule() });
 const dot = Decoration.replace({ widget: new Dot() });
 const gone = Decoration.replace({});
+const faint = Decoration.mark({ class: 'md-tag' });
 const MARK: Record<string, Decoration> = Object.fromEntries(
   (['StrongEmphasis', 'Emphasis', 'Strikethrough', 'InlineCode', 'Link', 'URL'] as const).map((n) => [n, Decoration.mark({ class: `md-${n}` })]),
 );
@@ -114,6 +115,15 @@ function decorate(view: EditorView): DecorationSet {
         }
       },
     });
+  }
+  // Метка реплики `^номер` нужна программе, а человеку видна, только пока курсор на этой строке.
+  for (const { from, to } of view.visibleRanges) {
+    for (let p = from; p <= to; ) {
+      const l = state.doc.lineAt(p);
+      const tag = /\s+\^[A-Za-z0-9-]+$/.exec(l.text);
+      if (tag) out.push((onLine(l.from) ? faint : gone).range(l.from + tag.index, l.to));
+      p = l.to + 1;
+    }
   }
   return Decoration.set(out, true);
 }

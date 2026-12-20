@@ -21,6 +21,18 @@ head.write('RIFF', 0); head.writeUInt32LE(36 + pcm.length, 4); head.write('WAVEf
 head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(pcm.length, 40);
 writeFileSync(join(root, 'Аудио', 'Эффекты', 'Удар кристалла.wav'), Buffer.concat([head, pcm]));
 
+// Материалы для папки ноды: лежат снаружи проекта, как скачанные файлы.
+const PNG = readFileSync(join(root, 'Референсы', 'точка #1.png')), WAV = readFileSync(join(root, 'Аудио', 'Эффекты', 'Удар кристалла.wav'));
+const load = join(root, '..', 'Загрузки');
+mkdirSync(join(load, 'Кадры боя'), { recursive: true });
+writeFileSync(join(load, 'Замок.png'), PNG);
+for (let i = 1; i <= 6; i++) writeFileSync(join(load, 'Кадры боя', `кадр ${i}.png`), PNG);
+writeFileSync(join(load, 'Шаги.wav'), WAV);
+writeFileSync(join(load, 'Погоня.webm'), readFileSync(new URL('./clip.webm', import.meta.url)));
+mkdirSync(join(root, 'Реплики'));
+const said = join(root, 'Реплики', 'Чародей света.md');
+writeFileSync(said, 'Кристалл наш.\r\n\r\nНе отдам.\r\n');
+
 const cfg = join(process.env.APPDATA, 'com.yvan2222.fabula');
 mkdirSync(cfg, { recursive: true });
 writeFileSync(join(cfg, 'settings.json'), JSON.stringify({ recent: [{ path: root, name: 'Мой сериал' }], reopen: true }));
@@ -163,6 +175,66 @@ try {
   await js('document.querySelector(".rail .ib:nth-of-type(3)").click()');
   await sleep(600);
   await shot('6-schemes');
+
+  // Папка ноды: бросок файлов на ноду, мини-обзор, раскадровка, звук, реплики.
+  const card = join(map, 'Спор чародеев', 'нода.json');
+  const pins = () => JSON.parse(readFileSync(card, 'utf8'));
+  const emit = (event, payload) => js('return window.__TAURI_INTERNALS__.invoke("plugin:event|emit",{event:"tauri://"+arguments[0],payload:arguments[1]})', event, payload);
+  const drop = async (paths, [x, y]) => {
+    const d = await js('return devicePixelRatio'), position = { x: x * d, y: y * d };
+    await emit('drag-enter', { paths, position });
+    await emit('drag-over', { position });
+    await sleep(200);
+    await emit('drag-drop', { paths, position });
+  };
+  await js(`${row} r.click()`, 'Схемы/Серия 1/Основная линия');
+  await until('снова схема', () => node('Спор чародеев'));
+  await sleep(400);
+  await drop(['Замок.png', 'Кадры боя', 'Шаги.wav', 'Погоня.webm'].map((n) => join(load, n)), await node('Спор чародеев'));
+  await until('файлы закрепились', () => pins().sounds?.length === 1);
+  const want = { refs: ['Референсы/Замок.png'], boards: ['Раскадровки/Кадры боя', 'Раскадровки/Погоня.webm'], sounds: ['Аудио/Шаги.wav'] };
+  for (const [k, v] of Object.entries(want)) if (JSON.stringify(pins()[k]) !== JSON.stringify(v)) throw new Error(`${k}: ${JSON.stringify(pins()[k])}`);
+  await until('счётчики на ноде', () => js('return [...document.querySelectorAll(".nd .counts")].some(e=>e.textContent.replace(/\\s/g,"")==="121")'));
+  const at = await node('Спор чародеев');
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0] - 4, y: at[1], button: 'none', buttons: 0 });
+  await sleep(50);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0], y: at[1], button: 'none', buttons: 0 });
+  await until('мини-обзор', () => js('return document.querySelector(".glance .peekpics > div img")?.naturalWidth===2'));
+  const frame = () => js('return document.querySelector(".glance .peekboard img")?.src');
+  const first = await frame();
+  await until('раскадровка играет в обзоре', async () => (await frame()) !== first);
+  await shot('7-peek');
+  await drag(at);
+  await press('Enter', 'Enter', 13);
+  await until('папка ноды', () => js('return document.querySelector(".nodepage .tile img")?.naturalWidth===2'));
+  await until('длина звука', () => js('return document.querySelector(".soundrow small")?.textContent.includes("0:01")'));
+  await js('document.querySelector(".soundrow .play").click()');
+  await until('звук играет', () => js('return parseFloat(document.querySelector(".track i")?.style.width)>5'));
+  await js('[...document.querySelectorAll(".boardtabs button")].find(e=>e.textContent==="Погоня").click()');
+  await until('видео открылось', () => js('return document.querySelector(".screen video")?.duration>1.5'));
+  await js('document.querySelector(".deck .play").click()');
+  await until('видео играет', () => js('return document.querySelector(".screen video").currentTime>.2'));
+  await shot('8-node');
+  // Переименование файла, который только что играл: Windows не должна считать его занятым, а нода — потерять.
+  await js('return window.__TAURI_INTERNALS__.invoke("file_rename",arguments[0])', { path: 'Аудио/Шаги.wav', name: 'Шаги по пеплу.wav' });
+  await until('ссылка пошла за файлом', () => pins().sounds[0] === 'Аудио/Шаги по пеплу.wav');
+  await until('нода показывает новое имя', () => js('return document.querySelector(".soundrow span")?.textContent==="Шаги по пеплу"'));
+  await js('document.querySelector("[data-slot=lines] header .btn").click()');
+  await until('реплики каталога', () => js('return document.querySelectorAll(".pickrow").length===2'));
+  await js('[...document.querySelectorAll(".pickrow")].find(e=>e.textContent.includes("Не отдам")).click()');
+  await js('document.querySelector(".modal .btn.main").click()');
+  await until('реплика закреплена', () => pins().lines?.length === 1);
+  if (!/^Кристалл наш\.\r\n\r\nНе отдам\. \^[a-z0-9]+\r\n$/.test(readFileSync(said, 'utf8'))) throw new Error(`файл персонажа: ${JSON.stringify(readFileSync(said, 'utf8'))}`);
+  await js('document.querySelector(".whobox input").focus()');
+  await type('Рыцарь');
+  await press('Enter', 'Enter', 13);
+  await type('Отойди.');
+  await press('Enter', 'Enter', 13);
+  await until('новая реплика', () => pins().lines?.length === 2 && readFileSync(join(root, 'Реплики', 'Рыцарь.md'), 'utf8').startsWith('Отойди. ^'));
+  await js('const b=atob(arguments[0]),u=Uint8Array.from(b,c=>c.charCodeAt(0)),d=new DataTransfer();d.items.add(new File([u],"image.png",{type:"image/png"}));document.body.dispatchEvent(new ClipboardEvent("paste",{clipboardData:d,bubbles:true,cancelable:true}))', PNG.toString('base64'));
+  await until('картинка из буфера', () => pins().refs?.length === 2 && existsSync(join(root, ...pins().refs[1].split('/'))));
+  await sleep(500);
+  await shot('9-node');
 
   const errors = await js('return __err');
   if (errors.length) throw new Error(`ошибки в окне: ${errors.join('; ')}`);

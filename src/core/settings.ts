@@ -18,6 +18,7 @@ export const CHOICES = {
   docFont: ['plain', 'mono'],
   lines: ['smooth', 'straight', 'angle'],
   dbl: ['open', 'rename'],
+  peek: ['hover', 'click', 'off'],
 } as const;
 type Choice = { [K in keyof typeof CHOICES]: (typeof CHOICES)[K][number] };
 
@@ -31,6 +32,10 @@ export interface Settings extends Choice {
   keys: Keys;
   docSize: number; docWidth: number; spell: boolean; marks: boolean;
   grid: boolean; snap: boolean; flow: boolean; carry: boolean;
+  /** Мини-обзор ноды: через сколько появляется, играет ли в нём раскадровка и слышно ли её. */
+  peekDelay: number; peekPlay: boolean; peekSound: boolean; counts: boolean;
+  /** Столбцы с материалами в папке ноды. */
+  sides: boolean; boardOpen: boolean;
   reopen: boolean; watch: boolean; hidden: boolean;
   copies: number; trash: number;
   recent: Recent[];
@@ -42,14 +47,14 @@ export const DEFAULTS: Settings = {
   anim: true, open: 'style', speed: 'mid', amb: true, sysMotion: true,
   lang: 'ru', fallback: true, keys: DEFAULT_KEYS,
   docSize: 16, docWidth: 780, docFont: 'plain', spell: true, marks: true,
-  grid: true, snap: false, lines: 'smooth', dbl: 'open', carry: true, flow: true,
+  grid: true, snap: false, lines: 'smooth', dbl: 'open', carry: true, flow: true, peek: 'hover', peekDelay: 400, peekPlay: true, peekSound: false, counts: true, sides: true, boardOpen: true,
   save: 'now', reopen: true, drop: 'copy', watch: true, hidden: false, copies: 14, trash: 30,
   recent: [], treeOpen: true, treeWidth: 264, volume: 80,
 };
 
 /** Границы чисел: и для ползунков, и для файла настроек, который поправили руками. */
 export const RANGES = {
-  scale: [80, 150, 5], docSize: [13, 26, 1], docWidth: [560, 1200, 20], copies: [1, 60, 1], trash: [1, 90, 1], treeWidth: [180, 560, 1], volume: [0, 100, 1],
+  scale: [80, 150, 5], docSize: [13, 26, 1], docWidth: [560, 1200, 20], copies: [1, 60, 1], trash: [1, 90, 1], treeWidth: [180, 560, 1], volume: [0, 100, 1], peekDelay: [100, 1500, 50],
 } as const satisfies Partial<Record<keyof Settings, readonly [number, number, number]>>;
 
 export const SECTIONS = {
@@ -58,7 +63,8 @@ export const SECTIONS = {
   lang: ['lang', 'fallback'],
   keys: ['keys'],
   doc: ['docSize', 'docWidth', 'docFont', 'spell', 'marks'],
-  graph: ['grid', 'snap', 'lines', 'carry', 'dbl'],
+  graph: ['lines', 'grid', 'snap', 'carry', 'dbl', 'counts', 'peek', 'peekDelay', 'peekPlay'],
+  sound: ['volume', 'peekSound'],
   files: ['reopen', 'drop', 'watch', 'hidden'],
   backup: ['save', 'copies', 'trash'],
 } as const satisfies Record<string, readonly (keyof Settings)[]>;

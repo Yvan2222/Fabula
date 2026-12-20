@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointer } from 'react';
 import { api } from '../core/api';
-import { bounds, edge, edges, family, fit, clampZoom, GRID, model, overlap, seriesOf, schemeName, TAB, targetAt, type Edge, type Item, type Model, type Point, type Scheme, type Target, type View } from '../core/graph';
+import { arrange, bounds, edge, ghostNode, edges, family, fit, clampZoom, GRID, model, overlap, seriesOf, schemeName, TAB, targetAt, type Edge, type Item, type Model, type Point, type Scheme, type Target, type View } from '../core/graph';
 import { useT } from '../core/i18n';
 import {
   addLink, copyScheme, dropLink, editNode, finishDraft, moveNodes, openCatalog, openScript, redo, rehang, removeNodes, setOrder, startNode, swapMain, toggleRole, undo, useSchemes,
 } from '../core/schemes';
-import { arrange } from '../core/graph';
+import { shelf, type Shelf } from '../core/pins';
 import { setting, useSetting } from '../core/settings';
 import { fail, keepView, openFile, rename as renameFile, useApp, type MenuItem } from '../core/store';
-import { Icon } from '../ui/Icon';
+import { Icon, type IconName } from '../ui/Icon';
 import { newScheme } from './NewScheme';
+import { Peek } from './Peek';
 
 const round = (v: number) => Math.round(v * 10) / 10;
 const snapTo = (v: number) => Math.round(v / GRID) * GRID;
@@ -46,6 +47,15 @@ function Editor({ name, note, main, done, cancel }: { name: string; note: string
 /** Кнопки вокруг поля не забирают у него клавиатуру. */
 const keepFocus = (e: { target: EventTarget; preventDefault(): void }) => { if (!(e.target as HTMLElement).closest('input')) e.preventDefault(); };
 
+/** Сколько у ноды материалов: референсы, раскадровки, реплики, звуки. */
+const COUNTS: [string, IconName, string][] = [['refs', 'img', 'var(--ref)'], ['boards', 'film', 'var(--brd)'], ['lines', 'talk', 'var(--say)'], ['sounds', 'wave', 'var(--aud)']];
+function Counts({ n, things }: { n: Item; things: Shelf | undefined }) {
+  const t = useT();
+  const all: Record<string, number> = { refs: things?.refs.length ?? 0, boards: things?.boards.length ?? 0, lines: n.pins.lines.length, sounds: things?.sounds.length ?? 0 };
+  const list = COUNTS.filter(([k]) => all[k]);
+  return list.length ? <span className="counts">{list.map(([k, icon, color]) => <span key={k} title={t(`node.${k}` as 'node.refs')}><Icon name={icon} size={14} color={color} width={2} />{all[k]}</span>)}</span> : null;
+}
+
 interface Drag { ids: string[]; dx: number; dy: number; target: Target }
 interface Wire { from: string; to: Point; over: string | null }
 
@@ -60,13 +70,21 @@ function Field({ scheme }: { scheme: Scheme }) {
   const { sel, link, draft, edit, look } = useSchemes();
   const only = useSchemes((s) => !!s.only[path]);
   const stack = useSchemes((s) => s.stacks[path]);
-  const [grid, shape, flow] = [useSetting('grid'), useSetting('lines'), useSetting('flow')];
+  const [grid, shape, flow, counts, peekBy, wait] = [useSetting('grid'), useSetting('lines'), useSetting('flow'), useSetting('counts'), useSetting('peek'), useSetting('peekDelay')];
+  const { entries, tree, menu: menuOpen, pinOver } = useApp();
+  const places = useSchemes((s) => s.places);
   const box = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState({ w: 0, h: 0 });
   const [view, setView] = useState<View | null>(() => useSchemes.getState().views[path] ?? null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [wire, setWire] = useState<Wire | null>(null);
   const [lasso, setLasso] = useState<{ a: Point; b: Point } | null>(null);
+  /** Мини-обзор: сам закрывается, когда курсор уходит, а после щелчка по ноде остаётся. */
+  const [peek, setPeek] = useState<{ id: string; pinned: boolean } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const peekSoon = (next: typeof peek, ms: number) => { clearTimeout(timer.current); timer.current = setTimeout(() => setPeek(next), ms); };
+  const peekOff = () => { clearTimeout(timer.current); setPeek(null); };
+  useEffect(() => { return () => { clearTimeout(timer.current); }; }, []);
 
   const base = useMemo(() => model(scheme), [scheme]);
   // Пока ноду тянут, линии идут за ней; место нового момента освобождается заранее.
@@ -78,6 +96,7 @@ function Field({ scheme }: { scheme: Scheme }) {
     return { ...base, items };
   }, [base, drag, draft]);
   const lines = useMemo(() => edges(m, shape, only), [m, shape, only]);
+  const things = useMemo(() => new Map(scheme.nodes.map((n) => [n.id, shelf(n, entries, tree, (p) => places.has(p))])), [scheme, entries, tree, places]);
   const shown = useMemo(() => [...m.items.values()].filter((n) => n.main || !only), [m, only]);
 
   const live = useRef({ m, view, shown });
@@ -107,7 +126,7 @@ function Field({ scheme }: { scheme: Scheme }) {
   useEffect(() => {
     const el = box.current!;
     const wheel = (e: WheelEvent) => {
-      if ((e.target as HTMLElement).closest('textarea')) return;
+      if ((e.target as HTMLElement).closest('textarea, .glance')) return;
       e.preventDefault();
       if (e.shiftKey) return change({ ...v, x: v.x - (e.deltaY || e.deltaX) });
       const r = el.getBoundingClientRect();
@@ -177,6 +196,7 @@ function Field({ scheme }: { scheme: Scheme }) {
 
   const pan = (e: ReactPointer) => {
     const start = v;
+    if (!peek?.pinned || e.button === 0) peekOff();
     box.current!.classList.add('panning');
     track(e, (_, dx, dy) => change({ z: start.z, x: start.x + dx, y: start.y + dy }), (_, moved) => {
       box.current?.classList.remove('panning');
@@ -205,6 +225,7 @@ function Field({ scheme }: { scheme: Scheme }) {
     if (e.button === 2) return;
     e.stopPropagation();
     if (e.button === 1) return pan(e);
+    clearTimeout(timer.current);
     box.current!.focus({ preventScroll: true });
     const was = sel.includes(n.id);
     const next = e.ctrlKey || e.shiftKey ? (was ? sel.filter((x) => x !== n.id) : [...sel, n.id]) : was ? sel : [n.id];
@@ -219,10 +240,11 @@ function Field({ scheme }: { scheme: Scheme }) {
       if (setting().snap !== ev.ctrlKey) { x = snapTo(n.x + x) - n.x; y = snapTo(n.y + y) - n.y; }
       const at = alone ? targetAt(base, n.id, toField(ev), setting().lines, only) : null;
       last = { ids, dx: x, dy: y, target: at };
+      if (peek) setPeek(null);
       setDrag(last);
     }, (ev, moved) => {
       setDrag(null);
-      if (!moved) { if (!e.ctrlKey && !e.shiftKey) choose([n.id]); return; }
+      if (!moved) { if (!e.ctrlKey && !e.shiftKey) { choose([n.id]); if (peekBy !== 'off') peekSoon({ id: n.id, pinned: true }, peek?.id === n.id ? 0 : 220); } else setPeek(null); return; }
       if (!ev || !last) return;
       const { target, dx, dy } = last;
       if (target?.kind === 'into') return void rehang(path, n.id, { into: target.id });
@@ -236,6 +258,7 @@ function Field({ scheme }: { scheme: Scheme }) {
     e.stopPropagation();
     e.preventDefault();
     let last: Wire | null = null;
+    peekOff();
     track(e, (ev) => {
       const to = toField(ev);
       const hit = live.current.shown.find((k) => k.id !== n.id && to[0] >= k.x && to[0] <= k.x + k.w && to[1] >= k.y && to[1] <= k.y + k.h);
@@ -259,7 +282,7 @@ function Field({ scheme }: { scheme: Scheme }) {
     if (many) return [{ name: t.n('tree.deleteMany', many.length), danger: true, keys: t('key.Delete'), run: () => void removeNodes(path, many) }];
     const i = base.mains.indexOf(n.id);
     const list: MenuItem[] = [
-      { name: t('graph.open'), keys: 'Enter', run: () => open(n) },
+      { name: t('node.openFolder'), keys: 'Enter', run: () => open(n) },
       { name: t('graph.twig'), keys: keys.twig, run: () => startNode(path, n.id) },
     ];
     if (n.main) {
@@ -307,7 +330,8 @@ function Field({ scheme }: { scheme: Scheme }) {
       case 'ArrowUp': jump(n?.parent); break;
       case 'Enter': if (n) open(n); break;
       case 'Delete': case 'Backspace': if (link) void dropLink(path, link); else if (sel.length) void removeNodes(path, sel); break;
-      case 'Escape': choose([]); break;
+      case 'Escape': peekOff(); choose([]); break;
+      case ' ': if (n) { if (peek?.id === n.id) peekOff(); else { clearTimeout(timer.current); setPeek({ id: n.id, pinned: true }); } } break;
       case 'a': case 'ф': if (!e.ctrlKey) return; choose(shown.map((x) => x.id)); break;
       case '0': showAll(); break;
       case '+': case '=': zoomAt(v.z * 1.2); break;
@@ -317,12 +341,22 @@ function Field({ scheme }: { scheme: Scheme }) {
     e.preventDefault();
   };
 
+  // Обзор уступает место всему, что требует поля: новой ноде, правке названия, меню, выделению рамкой.
+  const quiet = !!(drag || wire || draft || edit || lasso || menuOpen);
+  useEffect(() => { if (quiet) { clearTimeout(timer.current); setPeek(null); } }, [quiet]);
+  useEffect(() => { setPeek((p) => (p?.pinned && (sel.length !== 1 || sel[0] !== p.id) ? null : p)); }, [sel]);
+  const hover = (n: Item, on: boolean, e: ReactPointer) => {
+    if (peekBy !== 'hover' || peek?.pinned || quiet || e.buttons) return;
+    if (on) peekSoon({ id: n.id, pinned: false }, peek ? 130 : wait); else peekSoon(null, peek ? 240 : 0);
+  };
+  const peeked = peek && !quiet ? m.items.get(peek.id) : undefined;
+
   const one = sel.length === 1 && !drag && !draft && !edit && !wire ? m.items.get(sel[0]!) : undefined;
   const target = drag?.target;
   const size = GRID * v.z;
   const wired = wire && m.items.get(wire.from);
   const ghost: Item | null = draft
-    ? { id: '', path: '', parent: draft.parent, name: '', note: '', brief: '', num: '', depth: draft.parent ? 1 : 0, kids: [], main: !draft.parent, x: draft.at[0], y: draft.at[1], w: draft.parent ? 170 : 200, h: draft.parent ? 84 : 126 }
+    ? ghostNode(draft.at, draft.parent)
     : null;
   const ghostEdge = ghost && (draft!.parent ? m.items.get(draft!.parent) : draft!.after ? m.items.get(draft!.after) : undefined);
 
@@ -355,7 +389,7 @@ function Field({ scheme }: { scheme: Scheme }) {
     };
     return { left: x, top: [low + 14, top - tall - 8, under + 14, room.h - tall - 12].find(free) ?? (low + 14 + tall > room.h ? Math.max(8, top - tall - 8) : low + 14) };
   };
-  const bar = one && barAt(one);
+  const bar = one && peeked?.id !== one.id && barAt(one);
   /** Издалека мелкий текст не прочесть: остаются номер и крупное название. */
   const far = v.z < 0.5;
   return (
@@ -376,8 +410,8 @@ function Field({ scheme }: { scheme: Scheme }) {
           {shown.map((n) => (
             <div
               key={n.id} role="button" tabIndex={-1} aria-label={`${n.num}. ${n.name}`} data-node={n.id}
-              className={`nd ${n.main ? 'main' : ''} ${sel.includes(n.id) ? 'picked' : ''} ${drag?.ids.includes(n.id) ? 'held' : ''} ${(target?.kind === 'into' && target.id === n.id) || wire?.over === n.id ? 'hot' : ''}`}
-              style={{ left: n.x, top: n.y, width: n.w, height: n.h }} onPointerDown={(e) => pressNode(e, n)}
+              className={`nd ${n.main ? 'main' : ''} ${sel.includes(n.id) ? 'picked' : ''} ${drag?.ids.includes(n.id) ? 'held' : ''} ${(target?.kind === 'into' && target.id === n.id) || wire?.over === n.id || pinOver?.node === n.path ? 'hot' : ''}`} data-pin={n.path}
+              style={{ left: n.x, top: n.y, width: n.w, height: n.h }} onPointerDown={(e) => pressNode(e, n)} onPointerEnter={(e) => hover(n, true, e)} onPointerLeave={(e) => hover(n, false, e)}
               onDoubleClick={(e) => { e.stopPropagation(); if (setting().dbl === 'rename') useSchemes.setState({ edit: n.id }); else open(n); }}
               onContextMenu={(e) => { if (!sel.includes(n.id)) choose([n.id]); menu(e, nodeMenu(n)); }}
             >
@@ -386,7 +420,7 @@ function Field({ scheme }: { scheme: Scheme }) {
                 {edit === n.id ? (
                   <Editor name={n.name} note={n.note} main={n.main} cancel={() => { useSchemes.setState({ edit: null }); box.current?.focus(); }} done={(a, b) => void editNode(path, n.id, a, b).then(() => box.current?.focus())} />
                 ) : (
-                  <><b className="hd">{n.name}</b><p className={n.note ? '' : 'auto'}>{n.note || n.brief}</p></>
+                  <><b className="hd">{n.name}</b><p className={n.note ? '' : 'auto'}>{n.note || n.brief}</p>{counts && <Counts n={n} things={things.get(n.id)} />}</>
                 )}
               </div>
               {!edit && <button type="button" className="port" tabIndex={-1} aria-label={t('graph.port')} title={t('graph.port')} onPointerDown={(e) => pullWire(e, n)} onDoubleClick={(e) => e.stopPropagation()} />}
@@ -404,8 +438,17 @@ function Field({ scheme }: { scheme: Scheme }) {
           <div className="nodebar" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} style={bar}>
             <button type="button" onClick={() => startNode(path, one.id)}>{t('graph.twig')}</button>
             {(!one.main || m.mains.length > 1) && <button type="button" onClick={() => void toggleRole(path, one.id)}>{t(one.main ? 'graph.toTwig' : 'graph.toMain')}</button>}
-            <button type="button" className="go" onClick={() => open(one)}>{t('graph.open')}</button>
+            <button type="button" className="go" onClick={() => open(one)}>{t('node.openFolder')}</button>
           </div>
+        )}
+        {peeked && (
+          <Peek
+            key={peeked.id} node={peeked} things={things.get(peeked.id) ?? { refs: [], boards: [], sounds: [] }} room={room} pinned={!!peek?.pinned}
+            spot={{ x: v.x + peeked.x * v.z, y: v.y + peeked.y * v.z, w: peeked.w * v.z, h: peeked.h * v.z }}
+            twig={() => { peekOff(); startNode(path, peeked.id); }} open={() => { peekOff(); open(peeked); }}
+            role={!peeked.main || m.mains.length > 1 ? { name: t(peeked.main ? 'graph.toTwig' : 'graph.toMain'), run: () => { peekOff(); void toggleRole(path, peeked.id); } } : null}
+            enter={() => clearTimeout(timer.current)} leave={() => { if (!peek?.pinned) peekSoon(null, 240); }}
+          />
         )}
         {target && <div className="hint">{target.kind === 'into' ? t('graph.willTwig', { name: m.items.get(target.id)!.name }) : t('graph.willLine', { a: m.items.get(target.after)!.name, b: m.items.get(target.before)!.name })}</div>}
         {wire && <div className="hint">{wire.over ? t('graph.willLink', { name: m.items.get(wire.over)!.name }) : t('graph.willNew')}</div>}

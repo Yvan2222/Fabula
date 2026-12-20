@@ -9,14 +9,17 @@ import { useLang, useT } from './core/i18n';
 import { CATALOG } from './core/graph';
 import { actionFor, comboOf, isBrowserKey, onGraph, type Action } from './core/keys';
 import { derive, lum } from './core/look';
-import { isScheme, useSchemes } from './core/schemes';
+import { bringTo, pastePicture } from './core/node';
+import { isScheme, nodeNow, placeOf, stepPins, useSchemes } from './core/schemes';
 import { flushSettings, paletteOf, setting, useSettings, useThemes } from './core/settings';
 import { closeTab, currentDir, fail, housekeeping, importFiles, leave, onDisk, openProject, refresh, startDraft, stepTab, useApp } from './core/store';
 import { kindOf } from './core/tree';
 import { Rail, Status } from './parts/Bars';
 import { Editor } from './parts/Editor';
 import { Graph, graphAction } from './parts/Graph';
+import { LightLayer } from './parts/Media';
 import { NewSchemeLayer } from './parts/NewScheme';
+import { PinPickerLayer } from './parts/PinPicker';
 import { SchemeCatalog } from './parts/Schemes';
 import { newWords, wrap } from './parts/markdown';
 import { Palette } from './parts/Palette';
@@ -25,6 +28,7 @@ import { NewProjectLayer, Start } from './parts/Start';
 import { Tabs } from './parts/Tabs';
 import { Tree } from './parts/Tree';
 import { ImageView, MediaView, OtherView } from './parts/Viewers';
+import { hitAt, sameOver, spotOf } from './ui/drop';
 import { Guard } from './ui/Guard';
 import { AskLayer, MenuLayer, ToastLayer } from './ui/Layers';
 
@@ -61,7 +65,8 @@ function act(a: Action) {
     case 'nextTab': return stepTab(1);
     case 'prevTab': return stepTab(-1);
     case 'tree': return useSettings.getState().set({ treeOpen: !setting().treeOpen });
-    case 'moment': case 'twig': case 'onlyMain': case 'undo': case 'redo': return void graphAction(a);
+    case 'undo': case 'redo': { const now = isScheme(app.active ?? '') ? null : nodeNow(); if (now) return stepPins(now.place.scheme, now.place.id, a === 'undo'); return void graphAction(a); }
+    case 'moment': case 'twig': case 'onlyMain': return void graphAction(a);
     case 'rename': { if (document.activeElement?.closest('.graph') && graphAction(a)) return; const path = app.picked.at(-1) ?? app.active; return void (path && startDraft({ mode: 'rename', path })); }
     case 'bold': return void (docs.view && wrap(docs.view, '**'));
     case 'italic': return void (docs.view && wrap(docs.view, '*'));
@@ -80,9 +85,11 @@ function useKeyboard() {
         return;
       }
       // Клавиши схемы молчат там, где печатают: в тексте это обычные буквы и обычная отмена.
-      if (onGraph(a) && (!isScheme(useApp.getState().active ?? '') || (e.target as HTMLElement | null)?.closest?.('input,textarea,.cm-content,.tree'))) return;
+      const at = useApp.getState().active ?? '';
+      const there = isScheme(at) || ((a === 'undo' || a === 'redo') && !!placeOf(at));
+      if (onGraph(a) && (!there || (e.target as HTMLElement | null)?.closest?.('input,textarea,.cm-content,.tree'))) return;
       const { ask, menu, section, palette } = useApp.getState();
-      const busy = ask || menu || document.querySelector('.modal:not(.find)');
+      const busy = ask || menu || document.querySelector('.modal:not(.find), .light');
       e.preventDefault();
       // Поверх открыто окно: работают только клавиши, которые его же и закрывают.
       if (busy || (section && a !== 'settings') || (palette && a !== 'find')) return;
@@ -91,9 +98,18 @@ function useKeyboard() {
       act(a);
     };
     const menu = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('input,textarea,.cm-content,pre')) e.preventDefault(); };
+    // Картинка из буфера обмена становится референсом открытой или выбранной ноды.
+    const paste = (e: ClipboardEvent) => {
+      const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
+      const now = file && nodeNow();
+      if (!now || !file || e.clipboardData?.types.includes('text/plain') || document.querySelector('.veil, .light, .settings')) return;
+      e.preventDefault();
+      void pastePicture(now, file);
+    };
     addEventListener('keydown', down, true);
     addEventListener('contextmenu', menu);
-    return () => { removeEventListener('keydown', down, true); removeEventListener('contextmenu', menu); };
+    addEventListener('paste', paste, true);
+    return () => { removeEventListener('paste', paste, true); removeEventListener('keydown', down, true); removeEventListener('contextmenu', menu); };
   }, []);
 }
 
@@ -117,16 +133,20 @@ function useWindow() {
       listen<string[]>('disk', (e) => void onDisk(e.payload)),
       getCurrentWebview().onDragDropEvent(({ payload: p }) => {
         if (!useApp.getState().project) return;
-        if (p.type === 'leave') { setDrop(false); useApp.setState({ over: null }); return; }
+        if (p.type === 'leave') { setDrop(false); useApp.setState({ over: null, pinOver: null }); return; }
         const r = window.devicePixelRatio;
-        const hit = document.elementFromPoint(p.position.x / r, p.position.y / r)?.closest<HTMLElement>('[data-dir]')?.dataset.dir ?? null;
+        const { pin, dir } = hitAt(p.position.x / r, p.position.y / r);
+        const hit = dir ?? null;
         if (p.type === 'drop') {
           setDrop(false);
-          useApp.setState({ over: null });
-          void importFiles(p.paths, hit || null);
+          useApp.setState({ over: null, pinOver: null });
+          const spot = pin && spotOf(pin.node);
+          if (spot) void bringTo(spot, p.paths, pin.slot);
+          else void importFiles(p.paths, hit || null);
         } else {
           setDrop(true);
-          if (useApp.getState().over !== hit) useApp.setState({ over: hit });
+          const now = useApp.getState();
+          if (now.over !== hit || !sameOver(now.pinOver, pin)) useApp.setState({ over: hit, pinOver: pin });
         }
       }),
     ];
@@ -165,7 +185,7 @@ const Pencil = () => (
 
 export function App() {
   const t = useT();
-  const { project, active, section, palette, over, busy } = useApp();
+  const { project, active, section, palette, over, pinOver, busy } = useApp();
   const { lang, fallback, hidden, watch, treeOpen } = useSettings((z) => z.s);
   const langs = useLang((z) => z.langs);
   const [ready, setReady] = useState(false);
@@ -207,11 +227,13 @@ export function App() {
           </main>
         </>
       ) : <Start />}
-      {drop && <div className="dropnote op">{over ? t('drop.into', { name: over }) : t('drop.sort')}</div>}
+      {(drop || pinOver) && <div className="dropnote op">{pinOver ? t('drop.pin', { name: placeOf(pinOver.node)?.name ?? '' }) : over ? t('drop.into', { name: over }) : t('drop.sort')}</div>}
       {palette && project && <Palette />}
       {section && <Guard><SettingsScreen section={section} /></Guard>}
       <NewProjectLayer />
       <NewSchemeLayer />
+      <PinPickerLayer />
+      <LightLayer />
       <AskLayer />
       <MenuLayer />
       <ToastLayer />

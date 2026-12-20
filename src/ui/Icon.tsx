@@ -28,6 +28,12 @@ const PATHS = {
   undo: 'M8 5L4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11H9',
   redo: 'M16 5l4 4-4 4M20 9H10a5.500 5.500 0 0 0 0 11h5',
   dots: 'M5 12h.01M12 12h.01M19 12h.01',
+  play: 'M8 5l11 7-11 7z',
+  pause: 'M8 5v14M16 5v14',
+  prev: 'M18 5v14l-10-7zM6 5v14',
+  next: 'M6 5v14l10-7zM18 5v14',
+  pin: 'M9 3h6l-1 7 4 4H6l4-4zM12 14v7',
+  expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
 } as const;
 export type IconName = keyof typeof PATHS;
 

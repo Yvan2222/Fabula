@@ -5,6 +5,7 @@ mod error;
 mod files;
 mod graph;
 mod paths;
+mod pins;
 mod project;
 mod search;
 mod trash;
@@ -40,6 +41,9 @@ pub fn run() {
             commands::file_move,
             commands::file_duplicate,
             commands::file_import,
+            commands::source_look,
+            commands::file_adopt,
+            commands::file_put,
             commands::file_reveal,
             commands::file_launch,
             commands::trash_put,
@@ -60,6 +64,7 @@ pub fn run() {
             commands::node_create,
             commands::node_edit,
             commands::node_move,
+            commands::node_pins,
             commands::state_load,
             commands::state_save,
             commands::settings_load,

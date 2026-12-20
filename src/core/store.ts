@@ -3,13 +3,16 @@ import { api } from './api';
 import { docs, useDocs } from './docs';
 import { CATALOG, clampZoom, MAP, NODE, type View } from './graph';
 import { tr, type Key } from './i18n';
-import { copyScheme, editNode, flushSchemes, forgetSchemes, isScheme, loadSchemes, movedSchemes, placeOf, ranks, settled, useSchemes } from './schemes';
+import { flushLines, forgetLines, loadLines } from './lines';
+import type { Slot } from './pins';
+import { stopSound } from './player';
+import { copyScheme, editNode, flushSchemes, forgetSchemes, isScheme, loadSchemes, movedFiles, movedSchemes, placeOf, ranks, settled, useSchemes } from './schemes';
 import { setting, useSettings, type Section } from './settings';
 import { build, dirOf, follow, hasCatalogs, homeFor, isInside, kindOf, nameOf, topmost, type Tree } from './tree';
 import { asError, type Entry, type Moved, type Project } from './types';
 
 export interface Tab { path: string; pinned: boolean }
-export interface Toast { id: number; text: string; bad?: boolean; action?: { name: string; run: () => void } }
+export interface Toast { id: number; text: string; bad?: boolean; /** Новое сообщение с тем же ключом встаёт на место прежнего. */ key?: string; action?: { name: string; run: () => void } }
 export interface MenuItem { name: string; keys?: string; danger?: boolean; line?: boolean; run: () => void }
 export interface Menu { x: number; y: number; items: MenuItem[] }
 export interface Ask { title: string; text?: string; ok: string; danger?: boolean; input?: { value: string; label: string; check?: (v: string) => string }; done: (v: string | null) => void }
@@ -33,10 +36,12 @@ interface App {
   menu: Menu | null;
   ask: Ask | null;
   over: string | null;
+  /** Нода, над которой держат файл, и её раздел, если он известен. */
+  pinOver: { node: string; slot: Slot | null } | null;
 }
 
 const EMPTY = {
-  project: null, entries: [], tree: build([]), truncated: false, open: new Set<string>(), picked: [], tabs: [], active: null, jump: null, draft: null, over: null,
+  project: null, entries: [], tree: build([]), truncated: false, open: new Set<string>(), picked: [], tabs: [], active: null, jump: null, draft: null, over: null, pinOver: null,
 } satisfies Partial<App>;
 
 export const useApp = create<App>(() => ({ ...EMPTY, busy: false, section: null, palette: false, toasts: [], menu: null, ask: null }));
@@ -48,7 +53,7 @@ const set = useApp.setState;
 let nextToast = 1;
 export function toast(text: string, more: Omit<Toast, 'id' | 'text'> = {}) {
   const id = nextToast++;
-  set((s) => ({ toasts: [...s.toasts.slice(-3), { id, text, ...more }] }));
+  set((s) => ({ toasts: [...s.toasts.filter((x) => !more.key || x.key !== more.key).slice(-3), { id, text, ...more }] }));
   setTimeout(() => dismiss(id), more.action || more.bad ? 9000 : 4000);
 }
 export const dismiss = (id: number) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
@@ -86,6 +91,8 @@ async function pass() {
     const there = new Map(got.entries.map((e) => [e.path, e.dir]));
     if (got.entries.some((e) => nameOf(e.path) === MAP) || useSchemes.getState().all.length) await loadSchemes();
     if (get().project !== project) return;
+    await loadLines(got.entries);
+    if (get().project !== project) return;
     const alive = (path: string) => path === CATALOG || (there.get(path) ? isScheme(path) : there.has(path));
     set((s) => ({
       entries: got.entries, tree: build(visible(got.entries), ranks()), truncated: got.truncated,
@@ -116,6 +123,8 @@ async function enter(start: () => Promise<Project>): Promise<boolean> {
     const project = await start();
     set({ ...EMPTY, project });
     forgetSchemes();
+    forgetLines();
+    stopSound();
     const saved = JSON.parse((await api.stateLoad().catch(() => null)) ?? '{}') as SavedState;
     await refresh();
     const files = new Set(get().entries.filter((e) => !e.dir).map((e) => e.path));
@@ -151,6 +160,7 @@ export const createProject = (parent: string, name: string) => enter(() => api.c
 export async function leave(): Promise<boolean> {
   await settled();
   await flushSchemes();
+  await flushLines().catch(fail);
   const stuck = await docs.flush();
   if (stuck.length) {
     const t = tr();
@@ -166,6 +176,8 @@ export async function closeProject() {
   await api.close().catch(() => {});
   docs.drop('');
   forgetSchemes();
+  forgetLines();
+  stopSound();
   set({ ...EMPTY });
 }
 
@@ -305,6 +317,7 @@ export function startDraft(draft: Draft) {
 /** Папки и файлы переехали: вкладки, тексты и раскрытые папки идут за ними. */
 export function applyMoved(moved: Moved[]) {
   docs.moved(moved, follow);
+  movedFiles(moved);
   movedSchemes((p) => follow(p, moved));
   set((s) => ({
     tabs: s.tabs.map((t) => ({ ...t, path: follow(t.path, moved) })),
@@ -347,6 +360,7 @@ export async function rename(path: string, name: string): Promise<boolean> {
   try {
     await docs.flush(path);
     await flushSchemes(path);
+    await flushLines();
     const to = await api.rename(path, name);
     applyMoved([{ from: path, to }]);
     set({ draft: null });
@@ -362,6 +376,7 @@ export async function move(paths: string[], dir: string) {
   const list = topmost(paths).filter((p) => dirOf(p) !== dir);
   if (!list.length) return;
   try {
+    await flushLines();
     for (const p of list) { await docs.flush(p); await flushSchemes(p); }
     applyMoved(await api.move(list, dir));
     if (dir) toggle(dir, true);
@@ -423,7 +438,7 @@ export async function restoreTrash(ids: string[]) {
 }
 
 /** Файлы из Проводника. Без указанной папки каждый уходит в свой каталог. */
-export async function importFiles(sources: string[], dir: string | null) {
+export async function importFiles(sources: string[], dir: string | null, show = true) {
   const { tree } = get();
   const groups = new Map<string, string[]>();
   for (const src of sources) {
@@ -441,11 +456,13 @@ export async function importFiles(sources: string[], dir: string | null) {
   set({ busy: false });
   await refresh();
   if (!added.length) return;
-  added.forEach(reveal);
-  pick(added);
+  if (show) {
+    added.forEach(reveal);
+    pick(added);
+  }
   const places = [...new Set(added.map(dirOf))].map((d) => `«${d || get().project?.name}»`).join(', ');
   toast(t.n('toast.added', added.length, { where: places }));
-  if (added.length === 1 && kindOf(added[0]!) !== 'other' && !get().entries.find((e) => e.path === added[0])?.dir) openFile(added[0]!);
+  if (show && added.length === 1 && kindOf(added[0]!) !== 'other' && !get().entries.find((e) => e.path === added[0])?.dir) openFile(added[0]!);
 }
 
 /** Как назвать файл для человека: у сценария ноды это название ноды. */

@@ -1,4 +1,5 @@
 import { open } from '@tauri-apps/plugin-dialog';
+import { setVolume } from '../core/player';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../core/api';
 import { KEYS, template, tr, useLang, useT, type Key } from '../core/i18n';
@@ -10,7 +11,7 @@ import { Choice, Frame, Range, Switch } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { CopiesPart, TrashPart } from './History';
 
-const GROUPS: [Key, Section[]][] = [['set.group.app', ['look', 'anim', 'lang', 'keys']], ['set.group.work', ['doc', 'graph']], ['set.group.project', ['files', 'backup']]];
+const GROUPS: [Key, Section[]][] = [['set.group.app', ['look', 'anim', 'lang', 'keys']], ['set.group.work', ['doc', 'graph', 'sound']], ['set.group.project', ['files', 'backup']]];
 /** Слова, по которым раздел находится в поиске: названия всех его строк. */
 const WORDS: Record<Section, Key[]> = {
   look: ['look.colour', 'look.own', 'look.frames', 'look.font', 'look.corner', 'look.dense', 'look.scale'],
@@ -18,7 +19,8 @@ const WORDS: Record<Section, Key[]> = {
   lang: ['lang.fallback', 'lang.file'],
   keys: ACTIONS.map((a) => `action.${a}` as Key),
   doc: ['doc.size', 'doc.width', 'doc.font', 'doc.spell', 'doc.marks'],
-  graph: ['graphset.grid', 'graphset.snap', 'graphset.lines', 'graphset.carry', 'graphset.dbl'],
+  graph: ['graphset.grid', 'graphset.snap', 'graphset.lines', 'graphset.carry', 'graphset.dbl', 'graphset.counts', 'graphset.peek', 'graphset.peekDelay', 'graphset.peekPlay'],
+  sound: ['sound.volume', 'sound.peek'],
   files: ['files.reopen', 'files.drop', 'files.watch', 'files.hidden'],
   backup: ['backup.save', 'backup.copies', 'backup.trash', 'copies.title', 'trash.title'],
 };
@@ -75,6 +77,14 @@ export function SettingsScreen({ section }: { section: Section }) {
           <Switch name={t('graphset.snap')} hint={t('graphset.snapHint')} on={s.snap} set={(snap) => set({ snap })} />
           <Switch name={t('graphset.carry')} hint={t('graphset.carryHint')} on={s.carry} set={(carry) => set({ carry })} />
           <Choice name={t('graphset.dbl')} value={s.dbl} list={opts('dbl')} set={(dbl) => set({ dbl })} />
+          <Switch name={t('graphset.counts')} hint={t('graphset.countsHint')} on={s.counts} set={(counts) => set({ counts })} />
+          <Choice name={t('graphset.peek')} hint={t('graphset.peekHint')} value={s.peek} list={opts('peek')} set={(peek) => set({ peek })} />
+          {s.peek === 'hover' && <Range name={t('graphset.peekDelay')} value={s.peekDelay} range={RANGES.peekDelay} unit={` ${t('unit.ms')}`} set={(peekDelay) => set({ peekDelay })} />}
+          {s.peek !== 'off' && <Switch name={t('graphset.peekPlay')} on={s.peekPlay} set={(peekPlay) => set({ peekPlay })} />}
+        </section>}
+        {section === 'sound' && <section>
+          <Range name={t('sound.volume')} value={s.volume} range={RANGES.volume} unit=" %" set={(volume) => { set({ volume }); setVolume(volume); }} />
+          <Switch name={t('sound.peek')} hint={t('sound.peekHint')} on={s.peekSound} set={(peekSound) => set({ peekSound })} />
         </section>}
         {section === 'files' && <section>
           <Switch name={t('files.reopen')} on={s.reopen} set={(reopen) => set({ reopen })} />

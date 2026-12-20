@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { arrange, bounds, edges, family, fit, mainEdge, makeRoom, model, overlap, settle, targetAt, type GNode, type Layout, type Scheme } from '../src/core/graph';
+import { followPins, NO_PINS, withoutPin, withPins, type Pins } from '../src/core/pins';
 
 /* Диск в памяти: папки нод с теми же правилами, что у ядра. */
-interface Dir { id: string; title: string; note: string }
+interface Dir { id: string; title: string; note: string; pins?: Pins }
 const disk = { nodes: new Map<string, Dir>(), map: {} as Layout, trash: new Map<string, { path: string; inside: [string, Dir][] }>() };
 let seq = 0;
 const ROOT = 'Схемы/С/О';
@@ -10,7 +11,7 @@ const up = (p: string) => p.slice(0, p.lastIndexOf('/'));
 const free = (dir: string, name: string) => { let p = `${dir}/${name}`; for (let i = 2; disk.nodes.has(p); i++) p = `${dir}/${name} (${i})`; return p; };
 const inner = (p: string) => [...disk.nodes].filter(([k]) => k === p || k.startsWith(`${p}/`));
 const shiftDir = (from: string, to: string) => { for (const [k, d] of inner(from)) { disk.nodes.delete(k); disk.nodes.set(to + k.slice(from.length), d); } };
-const node = (path: string): GNode => { const d = disk.nodes.get(path)!; return { id: d.id, path, parent: disk.nodes.get(up(path))?.id ?? null, name: d.title, note: d.note, brief: '' }; };
+const node = (path: string): GNode => { const d = disk.nodes.get(path)!; return { id: d.id, path, parent: disk.nodes.get(up(path))?.id ?? null, name: d.title, note: d.note, brief: '', pins: d.pins ?? NO_PINS }; };
 const api = {
   list: async () => ({ entries: [{ path: `${ROOT}/схема.json`, dir: false, size: 0, time: 0 }, { path: ROOT, dir: true, size: 0, time: 0 }], truncated: false }),
   schemes: async (): Promise<Scheme[]> => [{ path: ROOT, layout: structuredClone(disk.map), nodes: [...disk.nodes.keys()].sort().map(node) }],
@@ -30,6 +31,7 @@ const api = {
     if (to !== from) shiftDir(from, to);
     return { from, to };
   },
+  nodePins: async (path: string, pins: Pins) => { disk.nodes.get(path)!.pins = structuredClone(pins); return node(path); },
   trash: async (paths: string[]) => paths.map((path) => { const id = `t${++seq}`; const inside = inner(path).map(([k, d]) => [k.slice(path.length), d] as [string, Dir]); disk.trash.set(id, { path, inside }); inside.forEach(([k]) => disk.nodes.delete(path + k)); return { id, path, dir: true, time: 0 }; }),
   trashRestore: async (ids: string[]) => ids.map((id) => { const { path, inside } = disk.trash.get(id)!; disk.trash.delete(id); const to = free(up(path), path.slice(path.lastIndexOf('/') + 1)); inside.forEach(([k, d]) => disk.nodes.set(to + k, d)); return to; }),
   settingsSave: async () => {}, stateSave: async () => {}, stateLoad: async () => null,
@@ -106,6 +108,32 @@ describe('схема', () => {
     const spot: [number, number] = [mains[0]!.x + 290, mains[0]!.y], moved = makeRoom(m, ids[0]!, [mains[1]!.x - 20, spot[1]]);
     expect(Object.keys(moved).length).toBeGreaterThan(0);
     expect(Object.keys(moved).every((id) => m.items.get(id)!.y < rows[1]!)).toBe(true);
+  });
+  it('закрепления отменяются и переживают перенос файла', async () => {
+    const a = await add('А');
+    const pins = () => now().items.get(a)!.pins;
+    await S.setPins(ROOT, a, (p) => withPins(p, 'refs', ['Референсы/замок.png', 'Референсы/лес.png']));
+    await S.setPins(ROOT, a, (p) => withPins(p, 'boards', ['Раскадровки/бой']));
+    expect(await S.setPins(ROOT, a, (p) => withPins(p, 'refs', ['Референсы/лес.png'])), 'второй раз не закрепляется').toBe(false);
+    await S.setPins(ROOT, a, (p) => withoutPin(p, 'refs', 'Референсы/замок.png'));
+    expect(pins().refs).toEqual(['Референсы/лес.png']);
+    // Файл переехал: ядро поправило диск, отмена обязана вернуть уже новый путь.
+    disk.nodes.get(now().items.get(a)!.path)!.pins = followPins(pins(), [{ from: 'Референсы', to: 'Материалы' }]);
+    S.movedFiles([{ from: 'Референсы', to: 'Материалы' }]);
+    await refresh();
+    await S.undo(ROOT);
+    expect(pins().refs).toEqual(['Материалы/замок.png', 'Материалы/лес.png']);
+    await S.undo(ROOT);
+    await S.undo(ROOT);
+    expect(pins()).toEqual(NO_PINS);
+    await S.redo(ROOT);
+    await S.redo(ROOT);
+    expect(pins()).toMatchObject({ refs: ['Материалы/замок.png', 'Материалы/лес.png'], boards: [{ path: 'Раскадровки/бой' }] });
+    // На странице ноды отменяются только её закрепления.
+    const b = await add('Б');
+    S.stepPins(ROOT, a, true);
+    await S.settled();
+    expect(now().items.has(b), 'создание другой ноды не тронуто').toBe(true);
   });
   it('главный момент становится ветвью соседа и обратно, папка переезжает', async () => {
     const [, b] = [await add('А'), await add('Б'), await add('В')];

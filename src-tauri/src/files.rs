@@ -6,7 +6,7 @@ use crate::project::millis;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::hash::{Hash, Hasher};
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 /// Хвост временного файла: сначала пишем рядом, потом подменяем. Сбой посреди записи не портит сценарий.
@@ -267,6 +267,81 @@ pub fn import(root: &Path, sources: &[PathBuf], dir: &str, mode: Import) -> Resu
     Ok(out)
 }
 
+/// Что лежит в папке, которую принесли из Проводника: по файлам программа решает, раскадровка это или звуки.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct Source {
+    pub path: String,
+    pub dir: bool,
+    pub files: Vec<String>,
+}
+
+pub fn look(sources: &[PathBuf]) -> Result<Vec<Source>> {
+    let mut out = Vec::new();
+    for path in sources {
+        let dir = fs::metadata(path)?.is_dir();
+        let mut files = Vec::new();
+        if dir {
+            let items = fs::read_dir(path)?.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_file()));
+            files = items.take(5000).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| !n.starts_with('.')).collect();
+            files.sort();
+        }
+        out.push(Source { path: path.to_string_lossy().into_owned(), dir, files });
+    }
+    Ok(out)
+}
+
+/// Одинаковое содержимое. Большие файлы сверяем по размеру и трём кускам: начало, середина, конец.
+fn same_bytes(a: &Path, b: &Path) -> std::io::Result<bool> {
+    const PIECE: u64 = 1024 * 1024;
+    const WHOLE: u64 = 64 * PIECE;
+    let (ma, mb) = (fs::metadata(a)?, fs::metadata(b)?);
+    if !ma.is_file() || !mb.is_file() || ma.len() != mb.len() {
+        return Ok(false);
+    }
+    let len = ma.len();
+    if len <= WHOLE {
+        return Ok(fs::read(a)? == fs::read(b)?);
+    }
+    let (mut fa, mut fb) = (fs::File::open(a)?, fs::File::open(b)?);
+    let (mut x, mut y) = (vec![0; PIECE as usize], vec![0; PIECE as usize]);
+    for at in [0, len / 2, len - PIECE] {
+        fa.seek(SeekFrom::Start(at))?;
+        fb.seek(SeekFrom::Start(at))?;
+        fa.read_exact(&mut x)?;
+        fb.read_exact(&mut y)?;
+        if x != y {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Приносит файл или папку, чтобы закрепить. Что уже лежит в проекте, остаётся на месте,
+/// а тот же самый файл второй раз не копируется.
+pub fn adopt(root: &Path, from: &Path, dir: &str, mode: Import) -> Result<String> {
+    if let (Ok(home), Ok(real)) = (root.canonicalize(), from.canonicalize()) {
+        if let Some(rel) = paths::relative(&home, &real).filter(|r| !r.is_empty()) {
+            return if rel.split('/').any(|p| p.eq_ignore_ascii_case(paths::SERVICE)) { Err(AppError::new("outside", rel)) } else { Ok(rel) };
+        }
+    }
+    let name = from.file_name().ok_or_else(|| AppError::new("badname", from.to_string_lossy()))?;
+    let same = paths::resolve(root, dir)?.join(name);
+    if same_bytes(from, &same).unwrap_or(false) {
+        return rel_of(root, &same);
+    }
+    import(root, &[from.to_path_buf()], dir, mode)?.pop().ok_or_else(|| AppError::new("missing", from.to_string_lossy()))
+}
+
+/// Картинка из буфера обмена.
+pub fn put(root: &Path, dir: &str, name: &str, bytes: &[u8]) -> Result<String> {
+    paths::check_name(name)?;
+    let target = paths::resolve(root, dir)?;
+    fs::create_dir_all(&target)?;
+    let path = paths::free_path(&target, name, false);
+    write_atomic(&path, bytes)?;
+    rel_of(root, &path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -382,5 +457,24 @@ mod tests {
         assert_eq!(duplicate(t.path(), "П/a.md").unwrap(), "П/a (2).md");
         assert_eq!(duplicate(t.path(), "П").unwrap(), "П (2)");
         assert_eq!(names(&t.path().join("П (2)")), ["a (2).md", "a.md"]);
+    }
+
+    #[test]
+    fn pinned_files_are_not_copied_twice() {
+        let t = proj(&[("Референсы/замок.png", b"1"), ("Мир/свой.png", b"2")]);
+        let out = proj(&[("замок.png", b"1"), ("другой/замок.png", b"9"), ("кадры/001.png", b"a"), ("кадры/002.png", b"b")]);
+        let (r, o) = (t.path(), out.path());
+        let take = |p: &str| adopt(r, &o.join(p), "Референсы", Import::Copy).unwrap();
+        assert_eq!(take("замок.png"), "Референсы/замок.png", "такой файл уже есть");
+        assert_eq!(take("другой/замок.png"), "Референсы/замок (2).png", "имя то же, рисунок другой");
+        assert_eq!(adopt(r, &r.join("Мир/свой.png"), "Референсы", Import::Move).unwrap(), "Мир/свой.png", "свой файл не двигаем");
+        assert_eq!(adopt(r, &o.join("кадры"), "Раскадровки", Import::Copy).unwrap(), "Раскадровки/кадры");
+        assert_eq!(names(&r.join("Раскадровки/кадры")), ["001.png", "002.png"]);
+        let seen = look(&[o.join("кадры"), o.join("замок.png")]).unwrap();
+        assert_eq!((seen[0].dir, seen[0].files.len(), seen[1].dir), (true, 2, false));
+        assert_eq!(put(r, "Референсы", "замок.png", b"z").unwrap(), "Референсы/замок (3).png");
+        fs::create_dir_all(r.join(".fabula")).unwrap();
+        fs::write(r.join(".fabula/x.png"), b"z").unwrap();
+        assert_eq!(adopt(r, &r.join(".fabula/x.png"), "Референсы", Import::Copy).unwrap_err().code, "outside");
     }
 }
