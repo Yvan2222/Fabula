@@ -20,6 +20,7 @@ import { NewProjectLayer, Start } from './parts/Start';
 import { Tabs } from './parts/Tabs';
 import { Tree } from './parts/Tree';
 import { ImageView, MediaView, OtherView } from './parts/Viewers';
+import { Guard } from './ui/Guard';
 import { AskLayer, MenuLayer, ToastLayer } from './ui/Layers';
 
 const SPEED = { slow: '1.8', mid: '1', fast: '.5' };
@@ -190,14 +191,14 @@ export function App() {
           {treeOpen && <Tree />}
           <main className="work">
             <Tabs />
-            <div className="view">{active ? <View path={active} /> : <div className="empty"><h2 className="hd">{t('work.empty')}</h2><p>{t('work.emptyHint', { keys: setting().keys.find })}</p></div>}</div>
+            <div className="view">{active ? <Guard key={active}><View path={active} /></Guard> : <div className="empty"><h2 className="hd">{t('work.empty')}</h2><p>{t('work.emptyHint', { keys: setting().keys.find })}</p></div>}</div>
             <Status />
           </main>
         </>
       ) : <Start />}
       {drop && <div className="dropnote op">{over ? t('drop.into', { name: over }) : t('drop.sort')}</div>}
       {palette && project && <Palette />}
-      {section && <SettingsScreen section={section} />}
+      {section && <Guard><SettingsScreen section={section} /></Guard>}
       <NewProjectLayer />
       <AskLayer />
       <MenuLayer />

@@ -17,6 +17,7 @@ import { docs } from './core/docs';
 import { useLang } from './core/i18n';
 import { setting, useSettings, useThemes } from './core/settings';
 import { makeState } from './parts/markdown';
+import { Guard } from './ui/Guard';
 
 docs.factory = makeState;
 
@@ -24,4 +25,4 @@ docs.factory = makeState;
 await useSettings.getState().load();
 await Promise.all([useThemes.getState().load(), api.dataList('langs').then(useLang.getState().setFiles, () => {})]);
 useLang.getState().use(setting().lang, setting().fallback);
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(<Guard><App /></Guard>);

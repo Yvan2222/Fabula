@@ -54,6 +54,10 @@ jobs:
         shell: pwsh
         run: |
           Start-Process ready\Fabula-setup.exe -ArgumentList '/S' -Wait
+          # Отладочный порт нужен только проверке. Сборка идёт с правами администратора, поэтому переменная окружения не действует.
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Force $key | Out-Null
+          Set-ItemProperty $key -Name 'fabula.exe' -Value '--remote-debugging-port=9333'
           node tests/smoke.mjs "$env:LOCALAPPDATA\Фабула\fabula.exe" shots
       - uses: actions/upload-artifact@v4
         if: always()

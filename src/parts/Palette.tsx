@@ -33,7 +33,9 @@ export function Palette() {
     const wait = setTimeout(() => api.search(query).then((h) => here && setHits(h), () => here && setHits([])), 140);
     return () => { here = false; clearTimeout(wait); };
   }, [query]);
-  useEffect(() => list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }), [at]);
+  useEffect(() => {
+    list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+  }, [at]);
 
   const all = [...files.map((f) => ({ path: f.path, line: undefined as number | undefined })), ...hits];
   const go = (i: number) => {
