@@ -286,7 +286,9 @@ try {
   await until('папка ноды', () => js('return !!document.querySelector(".cast .btn")'));
   await js('document.querySelector(".cast .btn").click()');
   await until('выбор карточек', () => js('return document.querySelectorAll(".pickpic").length===2'));
-  await js('[...document.querySelectorAll(".pickpic")].find(e=>e.textContent.includes("Рыцарь")).click();document.querySelector(".modal .btn.main").click()');
+  await js('[...document.querySelectorAll(".pickpic")].find(e=>e.textContent.includes("Рыцарь")).click()');
+  await until('карточка выбрана', () => js('return !document.querySelector(".modal .btn.main").disabled'));
+  await js('document.querySelector(".modal .btn.main").click()');
   await until('карточка в сцене', () => pins().cards?.[0] === 'Мир/Персонажи/Рыцарь');
   const link = await spot('.cast .cardlink');
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: link[0], y: link[1], button: 'none', buttons: 0 });
