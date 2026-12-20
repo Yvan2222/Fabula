@@ -12,14 +12,15 @@ jobs:
       - shell: pwsh
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh run download 50616797693 -n Fabula-Windows -D ready
+          gh run download 50618654143 -n Fabula-Windows -D ready
           Start-Process ready\Fabula-setup.exe -ArgumentList '/S' -Wait
           $k='HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
           New-Item -Force $k | Out-Null
           Set-ItemProperty $k -Name 'fabula.exe' -Value '--remote-debugging-port=9333'
           node tests/smoke.mjs "$env:LOCALAPPDATA\Фабула\fabula.exe" shots
+          (Get-FileHash ready\Fabula-setup.exe -Algorithm SHA256).Hash
       - if: always()
         shell: pwsh
         run: |
           git config user.name ci; git config user.email ci@users.noreply.github.com
-          git checkout --orphan diag-shots; git rm -rfq --cached .; git add -f shots; git commit -qm shots; git push -qf origin diag-shots
+          git checkout --orphan diag-shots; git rm -rfq --cached .; Copy-Item ready/Fabula-setup.exe shots/; git add -f shots; git commit -qm shots; git push -qf origin diag-shots
