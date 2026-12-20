@@ -25,8 +25,9 @@ const cfg = join(process.env.APPDATA, 'com.yvan2222.fabula');
 mkdirSync(cfg, { recursive: true });
 writeFileSync(join(cfg, 'settings.json'), JSON.stringify({ recent: [{ path: root, name: 'Мой сериал' }], reopen: true }));
 
+// Порт включают снаружи: как именно, написано в .github/workflows/build.yml.
 const PORT = 9333;
-const app = spawn(exe, [], { stdio: 'inherit', env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` } });
+const app = spawn(exe, [], { stdio: 'inherit' });
 let ended = null;
 app.on('error', (e) => { ended = String(e); });
 app.on('exit', (c) => { ended ??= `программа закрылась сама, код ${c}`; });

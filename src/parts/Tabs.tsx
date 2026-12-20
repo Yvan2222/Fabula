@@ -17,7 +17,10 @@ export function Tabs() {
   const active = useApp((s) => s.active);
   const info = useDocs((s) => s.info);
   const bar = useRef<HTMLDivElement>(null);
-  useEffect(() => bar.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), [active, tabs.length]);
+  // Скобки важны: новый Edge возвращает из scrollIntoView обещание, а React принял бы его за функцию уборки.
+  useEffect(() => {
+    bar.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [active, tabs.length]);
   if (!tabs.length) return null;
 
   // Две вкладки с одним именем различаем по папке.

@@ -84,6 +84,7 @@ input::placeholder { color: var(--mu); opacity: 1; }
 
 .empty { margin: auto; padding: 24px; width: min(100%, 500px); display: grid; justify-items: center; gap: 12px; text-align: center; color: var(--mu); }
 .empty .hd { font-size: 26px; line-height: 1.2; color: var(--tx); overflow-wrap: anywhere; }
+.empty pre { max-width: 100%; padding: 8px 12px; background: var(--rail); font: 13px/1.5 'PT Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .empty .acts { margin-top: 8px; justify-content: center; }
 
 /* Текст */
