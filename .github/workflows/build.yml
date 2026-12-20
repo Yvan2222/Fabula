@@ -28,6 +28,7 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
+          cache-on-failure: true
 
       - run: npm ci
       - name: Проверки окна
@@ -37,19 +38,6 @@ jobs:
 
       - name: Установщик
         run: npm run tauri build
-
-      - name: Запуск готовой программы
-        shell: pwsh
-        run: |
-          cargo install tauri-driver --locked
-          node tests/smoke.mjs "$PWD\src-tauri\target\release\fabula.exe" shots
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: shots
-          path: shots
-          retention-days: 14
-          if-no-files-found: ignore
 
       - name: Имя файла без русских букв
         shell: pwsh
@@ -61,6 +49,19 @@ jobs:
           name: Fabula-Windows
           path: ready/Fabula-setup.exe
           retention-days: 90
+
+      - name: Установка и запуск
+        shell: pwsh
+        run: |
+          Start-Process ready\Fabula-setup.exe -ArgumentList '/S' -Wait
+          node tests/smoke.mjs "$env:LOCALAPPDATA\Фабула\fabula.exe" shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
+          retention-days: 14
+          if-no-files-found: ignore
 
       - name: Выпуск
         if: startsWith(github.ref, 'refs/tags/v')

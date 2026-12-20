@@ -1,6 +1,7 @@
 // Запускает готовую программу в настоящей Windows и проходит главное: открыть проект, написать, сохранить, показать картинку и звук.
-// Нужны tauri-driver и msedgedriver. Запуск: node tests/smoke.mjs <путь к fabula.exe> <папка для снимков>
-import { spawn } from 'node:child_process';
+// Подключается к окну через отладочный порт WebView2, ничего ставить не нужно.
+// Запуск: node tests/smoke.mjs <путь к fabula.exe> <папка для снимков>
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,17 +25,41 @@ const cfg = join(process.env.APPDATA, 'com.yvan2222.fabula');
 mkdirSync(cfg, { recursive: true });
 writeFileSync(join(cfg, 'settings.json'), JSON.stringify({ recent: [{ path: root, name: 'Мой сериал' }], reopen: true }));
 
-const driver = spawn('tauri-driver', process.env.EDGEWEBDRIVER ? ['--native-driver', join(process.env.EDGEWEBDRIVER, 'msedgedriver.exe')] : [], { stdio: 'inherit' });
-await sleep(2500);
-const call = async (method, path, body) => {
-  const r = await fetch(`http://127.0.0.1:4444${path}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
-  const { value } = await r.json();
-  if (!r.ok) throw new Error(`${path}: ${JSON.stringify(value).slice(0, 500)}`);
-  return value;
+const PORT = 9333;
+const app = spawn(exe, [], { stdio: 'inherit', env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` } });
+let ended = null;
+app.on('error', (e) => { ended = String(e); });
+app.on('exit', (c) => { ended ??= `программа закрылась сама, код ${c}`; });
+
+async function connect() {
+  for (const end = Date.now() + 60_000; Date.now() < end; await sleep(300)) {
+    if (ended) throw new Error(ended);
+    const list = await fetch(`http://127.0.0.1:${PORT}/json`).then((r) => r.json(), () => []);
+    const page = list.find((p) => p.type === 'page' && p.url.includes('localhost'));
+    if (!page) continue;
+    const ws = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = bad; });
+    const wait = new Map();
+    let n = 0;
+    ws.onmessage = (m) => {
+      const { id, result, error } = JSON.parse(m.data);
+      const w = wait.get(id);
+      if (!w) return;
+      wait.delete(id);
+      if (error) w[1](new Error(error.message));
+      else w[0](result);
+    };
+    return (method, params = {}) => new Promise((ok, bad) => { wait.set(++n, [ok, bad]); ws.send(JSON.stringify({ id: n, method, params })); });
+  }
+  throw new Error('окно не ответило за минуту');
+}
+let send;
+const js = async (body, ...args) => {
+  const r = await send('Runtime.evaluate', { expression: `(function(){${body}}).apply(null,${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true, userGesture: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+  return r.result.value;
 };
-let s = '';
-const js = (script, ...args) => call('POST', `${s}/execute/sync`, { script, args });
-const shot = async (name) => writeFileSync(join(out, `${name}.png`), Buffer.from(await call('GET', `${s}/screenshot`), 'base64'));
+const shot = async (name) => writeFileSync(join(out, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 const until = async (what, f, ms = 10_000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (await f()) return console.log('  ok', what);
   await shot('fail').catch(() => {});
@@ -42,14 +67,16 @@ const until = async (what, f, ms = 10_000) => {
 };
 const row = 'const r=[...document.querySelectorAll(".row")].find(e=>e.dataset.path===arguments[0]);';
 const click = async (path) => { await until(path, () => js(`${row} return !!r`, path)); await js(`${row} r.click()`, path); await sleep(400); };
-const key = (...k) => call('POST', `${s}/actions`, { actions: [{ type: 'key', id: 'k', actions: [...k.map((value) => ({ type: 'keyDown', value })), ...k.toReversed().map((value) => ({ type: 'keyUp', value }))] }] });
-const type = async (text) => { for (const c of text) await key(c); };
+/** Настоящее нажатие. `code` — место клавиши, `key` — буква, `ctrl` — вместе с Ctrl. */
+const press = async (key, code, keyCode, ctrl = false) => {
+  for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: keyCode, modifiers: ctrl ? 2 : 0 });
+};
+const type = (text) => send('Input.insertText', { text });
 
 let code = 0;
 try {
-  const { sessionId } = await call('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'wry', 'tauri:options': { application: exe } } } });
-  s = `/session/${sessionId}`;
-  await sleep(2000);
+  send = await connect();
+  await sleep(1500);
   console.log('  движок', await js('return navigator.userAgent'));
   await js("window.__err=[];addEventListener('error',e=>__err.push(e.message));addEventListener('unhandledrejection',e=>__err.push(JSON.stringify(e.reason)))");
   await until('проект открылся', () => js('return document.querySelectorAll(".row").length>0'));
@@ -57,7 +84,7 @@ try {
   await click('Сценарий');
   await click('Сценарий/Серия 1, план.md');
   await js('document.querySelector(".cm-content").focus()');
-  await key('\uE009', '\uE010');
+  await press('End', 'End', 35, true);
   await type(' и начало.');
   await until('автосохранение', () => readFileSync(plan, 'utf8').endsWith('Конец и начало.'));
   if (!readFileSync(plan, 'utf8').includes('Завязка\r\n\r\n')) throw new Error('переводы строк Windows потерялись');
@@ -75,17 +102,28 @@ try {
   await js('const a=document.querySelector("audio");a.muted=true;a.currentTime=.5;return a.play().then(()=>1,()=>0)');
   await until('перемотка', () => js('return document.querySelector("audio").currentTime>=.5'));
   await shot('3-sound');
-  await key('\uE009', ',');
+  // Русская раскладка: на месте запятой стоит «б».
+  await press('б', 'Comma', 188, true);
   await until('настройки', () => js('return !!document.querySelector(".settings")'));
   await sleep(700);
   await shot('4-settings');
   const errors = await js('return __err');
   if (errors.length) throw new Error(`ошибки в окне: ${errors.join('; ')}`);
+  // Закрытие как крестиком: последняя правка должна попасть в файл.
+  await press('Escape', 'Escape', 27);
+  await js(`${row} r.click()`, 'Сценарий/Серия 1, план.md');
+  await sleep(600);
+  await js('document.querySelector(".cm-content").focus()');
+  await press('End', 'End', 35, true);
+  await type(' Занавес.');
+  execFileSync('taskkill', ['/PID', String(app.pid)]);
+  await until('закрытие', () => ended !== null);
+  if (!readFileSync(plan, 'utf8').endsWith('Занавес.')) throw new Error('правка перед закрытием потерялась');
+  console.log('  ok правка перед закрытием');
 } catch (e) {
   console.error(e);
   code = 1;
 } finally {
-  if (s) await call('DELETE', s).catch(() => {});
-  driver.kill();
+  app.kill();
 }
 process.exit(code);
