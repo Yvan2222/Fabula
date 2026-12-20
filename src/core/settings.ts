@@ -16,6 +16,8 @@ export const CHOICES = {
   save: ['now', 'sec', 'min'],
   drop: ['copy', 'move'],
   docFont: ['plain', 'mono'],
+  lines: ['smooth', 'straight', 'angle'],
+  dbl: ['open', 'rename'],
 } as const;
 type Choice = { [K in keyof typeof CHOICES]: (typeof CHOICES)[K][number] };
 
@@ -28,6 +30,7 @@ export interface Settings extends Choice {
   lang: string; fallback: boolean;
   keys: Keys;
   docSize: number; docWidth: number; spell: boolean; marks: boolean;
+  grid: boolean; snap: boolean; flow: boolean; carry: boolean;
   reopen: boolean; watch: boolean; hidden: boolean;
   copies: number; trash: number;
   recent: Recent[];
@@ -39,6 +42,7 @@ export const DEFAULTS: Settings = {
   anim: true, open: 'style', speed: 'mid', amb: true, sysMotion: true,
   lang: 'ru', fallback: true, keys: DEFAULT_KEYS,
   docSize: 16, docWidth: 780, docFont: 'plain', spell: true, marks: true,
+  grid: true, snap: false, lines: 'smooth', dbl: 'open', carry: true, flow: true,
   save: 'now', reopen: true, drop: 'copy', watch: true, hidden: false, copies: 14, trash: 30,
   recent: [], treeOpen: true, treeWidth: 264, volume: 80,
 };
@@ -50,10 +54,11 @@ export const RANGES = {
 
 export const SECTIONS = {
   look: ['pal', 'own', 'style', 'corner', 'font', 'dense', 'scale'],
-  anim: ['anim', 'open', 'speed', 'amb', 'sysMotion'],
+  anim: ['anim', 'open', 'speed', 'amb', 'flow', 'sysMotion'],
   lang: ['lang', 'fallback'],
   keys: ['keys'],
   doc: ['docSize', 'docWidth', 'docFont', 'spell', 'marks'],
+  graph: ['grid', 'snap', 'lines', 'carry', 'dbl'],
   files: ['reopen', 'drop', 'watch', 'hidden'],
   backup: ['save', 'copies', 'trash'],
 } as const satisfies Record<string, readonly (keyof Settings)[]>;

@@ -1,12 +1,17 @@
 /** Сочетания хранятся как «Ctrl+Shift+N». Буква берётся по месту клавиши, поэтому русская раскладка не мешает. */
-export const ACTIONS = ['find', 'findDoc', 'newFile', 'newFolder', 'save', 'closeTab', 'nextTab', 'prevTab', 'tree', 'rename', 'bold', 'italic', 'settings'] as const;
+export const ACTIONS = ['find', 'findDoc', 'newFile', 'newFolder', 'save', 'closeTab', 'nextTab', 'prevTab', 'tree', 'rename', 'bold', 'italic', 'settings', 'moment', 'twig', 'onlyMain', 'undo', 'redo'] as const;
 export type Action = (typeof ACTIONS)[number];
 export type Keys = Record<Action, string>;
 
 export const DEFAULT_KEYS: Keys = {
   find: 'Ctrl+P', findDoc: 'Ctrl+F', newFile: 'Ctrl+N', newFolder: 'Ctrl+Shift+N', save: 'Ctrl+S', closeTab: 'Ctrl+W',
   nextTab: 'Ctrl+Tab', prevTab: 'Ctrl+Shift+Tab', tree: 'Ctrl+\\', rename: 'F2', bold: 'Ctrl+B', italic: 'Ctrl+I', settings: 'Ctrl+,',
+  moment: 'N', twig: 'B', onlyMain: 'M', undo: 'Ctrl+Z', redo: 'Ctrl+Shift+Z',
 };
+
+/** Работают только на схеме, поэтому им можно дать и одну букву. */
+const ON_GRAPH: ReadonlySet<Action> = new Set(['moment', 'twig', 'onlyMain', 'undo', 'redo']);
+export const onGraph = (a: Action) => ON_GRAPH.has(a);
 
 const SIGNS: Record<string, string> = {
   Comma: ',', Period: '.', Slash: '/', Backslash: '\\', Minus: '-', Equal: '=', Backquote: '`', Semicolon: ';', Quote: "'",
@@ -23,8 +28,8 @@ export function comboOf(e: KeyLike): string | null {
   return [(e.ctrlKey || e.metaKey) && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', key].filter(Boolean).join('+');
 }
 
-/** Одиночная буква не годится: ею печатают текст. */
-export const allowed = (combo: string) => /^(Ctrl|Alt)\+/.test(combo) || /^(Shift\+)?F\d{1,2}$/.test(combo);
+/** Одиночная буква годится только для схемы: в остальных местах ею печатают текст. */
+export const allowed = (combo: string, a?: Action) => /^(Ctrl|Alt)\+/.test(combo) || /^(Shift\+)?F\d{1,2}$/.test(combo) || (!!a && onGraph(a) && /^(Shift\+)?[A-Z0-9]$/.test(combo));
 
 export const actionFor = (keys: Keys, combo: string): Action | null => ACTIONS.find((a) => keys[a] === combo) ?? null;
 export const clashes = (keys: Keys, a: Action) => ACTIONS.some((b) => b !== a && keys[a] !== '' && keys[b] === keys[a]);

@@ -1,5 +1,7 @@
 import { useDocs } from '../core/docs';
 import { useT } from '../core/i18n';
+import { CATALOG } from '../core/graph';
+import { openCatalog, useSchemes } from '../core/schemes';
 import { useSetting, useSettings } from '../core/settings';
 import { useApp } from '../core/store';
 import { IconButton } from '../ui/kit';
@@ -14,6 +16,7 @@ export function Rail() {
     <nav className="rail" aria-label={t('rail.label')}>
       {project && <IconButton icon="files" size={22} on={tree} label={tip(t('rail.tree'), keys.tree)} onClick={() => useSettings.getState().set({ treeOpen: !tree })} />}
       {project && <IconButton icon="search" size={22} label={tip(t('find.title'), keys.find)} onClick={() => useApp.setState({ palette: true })} />}
+      {project && <IconButton icon="grid" size={22} label={t('graph.all')} onClick={openCatalog} />}
       <IconButton icon="gear" size={22} className="last" label={tip(t('set.title'), keys.settings)} onClick={() => useApp.setState({ section: 'look' })} />
     </nav>
   );
@@ -24,10 +27,16 @@ export function Status() {
   const active = useApp((s) => s.active);
   const busy = useApp((s) => s.busy);
   const info = useDocs((s) => (active ? s.info[active] : undefined));
+  const scheme = useSchemes((s) => s.all.find((x) => x.path === active));
+  const saving = useSchemes((s) => s.saving);
+  const mains = scheme?.nodes.filter((n) => !n.parent).length ?? 0;
   return (
     <footer className="status">
-      <span className="where">{active?.split('/').join(' / ')}</span>
+      <span className="where">{active === CATALOG ? t('graph.all') : active?.split('/').join(' / ')}</span>
       {busy && <span>{t('status.busy')}</span>}
+      {scheme && <span>{t.n('count.moments', mains)}</span>}
+      {scheme && <span>{t.n('count.twigs', scheme.nodes.length - mains)}</span>}
+      {scheme && <span>{t(saving ? 'status.saving' : 'status.saved')}</span>}
       {info && <span>{t.n('count.words', info.words)}</span>}
       {info && <span>{t.n('count.chars', info.chars)}</span>}
       {info && info.encoding !== 'UTF-8' && <span title={t('status.encodingHint')}>{info.encoding}</span>}

@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import type { GNode, Layout, Scheme } from './graph';
 import type { Change, Copy, DataFile, Hit, Listing, Moved, Project, TextDoc, Trashed } from './types';
 
 export type DataKind = 'langs' | 'themes';
@@ -34,6 +35,14 @@ export const api = {
   copyChanges: (id: string) => invoke<Change[]>('copy_changes', { id }),
   copyRead: (id: string, path: string) => invoke<string>('copy_read', { id, path }),
   copyRestore: (id: string, only: string[] | null, keep: number) => invoke<string[]>('copy_restore', { id, only, keep }),
+
+  schemes: () => invoke<Scheme[]>('scheme_all'),
+  schemeCreate: (series: string, name: string) => invoke<string>('scheme_create', { series, name }),
+  schemeCopy: (path: string, name: string) => invoke<string>('scheme_copy', { path, name }),
+  schemeSave: (path: string, layout: Layout) => invoke<void>('scheme_save', { path, layout }),
+  nodeCreate: (dir: string, title: string) => invoke<GNode>('node_create', { dir, title }),
+  nodeEdit: (path: string, title: string, note: string) => invoke<GNode>('node_edit', { path, title, note }),
+  nodeMove: (from: string, dir: string, name: string | null) => invoke<Moved>('node_move', { from, dir, name }),
 
   search: (query: string) => invoke<Hit[]>('search_text', { query }),
 

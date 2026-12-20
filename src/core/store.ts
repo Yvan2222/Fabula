@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 import { api } from './api';
 import { docs, useDocs } from './docs';
+import { CATALOG, clampZoom, MAP, NODE, type View } from './graph';
 import { tr, type Key } from './i18n';
+import { copyScheme, editNode, flushSchemes, forgetSchemes, isScheme, loadSchemes, movedSchemes, placeOf, ranks, settled, useSchemes } from './schemes';
 import { setting, useSettings, type Section } from './settings';
 import { build, dirOf, follow, hasCatalogs, homeFor, isInside, kindOf, nameOf, topmost, type Tree } from './tree';
 import { asError, type Entry, type Moved, type Project } from './types';
@@ -51,7 +53,7 @@ export function toast(text: string, more: Omit<Toast, 'id' | 'text'> = {}) {
 }
 export const dismiss = (id: number) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
 
-const KNOWN = new Set(['missing', 'denied', 'exists', 'busy', 'full', 'badname', 'intoself', 'notext', 'toobig', 'badjson', 'badcopy', 'nowatch', 'shell']);
+const KNOWN = new Set(['badtitle', 'missing', 'denied', 'exists', 'busy', 'full', 'badname', 'intoself', 'notext', 'toobig', 'badjson', 'badcopy', 'nowatch', 'shell']);
 export function errorText(e: unknown): string {
   const { code, detail } = asError(e);
   return tr()(`err.${KNOWN.has(code) ? code : 'io'}` as Key, { detail });
@@ -63,17 +65,33 @@ export const prompt = (q: Omit<Ask, 'done'>) => new Promise<string | null>((done
 
 /* Проект */
 
-export async function refresh() {
-  if (!get().project) return;
+let now: Promise<void> | null = null;
+let next: Promise<void> | null = null;
+/** Перечитывает проект. Обещание выполняется после прохода, который начался не раньше вызова. */
+export function refresh(): Promise<void> {
+  if (!now) return (now = pass().finally(() => { now = null; }));
+  return (next ??= now.then(() => { next = null; return refresh(); }));
+}
+
+/** Записи схем нужны программе, а человеку в дереве мешают. */
+export const isService = (path: string) => path.startsWith('Схемы/') && [MAP, NODE].includes(nameOf(path));
+const visible = (entries: Entry[]) => (setting().hidden ? entries : entries.filter((e) => !isService(e.path)));
+export const rebuildTree = () => set((s) => ({ tree: build(visible(s.entries), ranks()) }));
+
+async function pass() {
+  const { project } = get();
+  if (!project) return;
   try {
     const got = await api.list(setting().hidden);
-    const tree = build(got.entries);
-    const there = new Set(got.entries.map((e) => e.path));
+    const there = new Map(got.entries.map((e) => [e.path, e.dir]));
+    if (got.entries.some((e) => nameOf(e.path) === MAP) || useSchemes.getState().all.length) await loadSchemes();
+    if (get().project !== project) return;
+    const alive = (path: string) => path === CATALOG || (there.get(path) ? isScheme(path) : there.has(path));
     set((s) => ({
-      entries: got.entries, tree, truncated: got.truncated,
+      entries: got.entries, tree: build(visible(got.entries), ranks()), truncated: got.truncated,
       picked: s.picked.filter((p) => there.has(p)),
       // Картинка или видео, которых больше нет, закрываются сами. Текст остаётся: в нём могли быть правки.
-      tabs: s.tabs.filter((t) => there.has(t.path) || got.truncated || docs.get(t.path)),
+      tabs: s.tabs.filter((t) => alive(t.path) || got.truncated || docs.get(t.path)),
     }));
     const { tabs, active } = get();
     if (active && !tabs.some((t) => t.path === active)) set({ active: tabs.at(-1)?.path ?? null });
@@ -82,8 +100,13 @@ export async function refresh() {
   }
 }
 
-interface SavedState { open?: unknown; tabs?: unknown; active?: unknown }
+interface SavedState { open?: unknown; tabs?: unknown; active?: unknown; views?: unknown }
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+const readViews = (v: unknown) =>
+  Object.fromEntries(
+    Object.entries((v ?? {}) as Record<string, Partial<View>>).filter((e): e is [string, View] => [e[1]?.x, e[1]?.y, e[1]?.z].every(Number.isFinite) && clampZoom(e[1].z!) === e[1].z),
+  );
 
 async function enter(start: () => Promise<Project>): Promise<boolean> {
   if (get().busy) return false;
@@ -92,11 +115,13 @@ async function enter(start: () => Promise<Project>): Promise<boolean> {
     if (get().project && !(await leave())) return false;
     const project = await start();
     set({ ...EMPTY, project });
+    forgetSchemes();
     const saved = JSON.parse((await api.stateLoad().catch(() => null)) ?? '{}') as SavedState;
     await refresh();
     const files = new Set(get().entries.filter((e) => !e.dir).map((e) => e.path));
-    const tabs = strings(saved.tabs).filter((p) => files.has(p)).map((path) => ({ path, pinned: true }));
+    const tabs = strings(saved.tabs).filter((p) => files.has(p) || p === CATALOG || isScheme(p)).map((path) => ({ path, pinned: true }));
     const active = tabs.find((t) => t.path === saved.active)?.path ?? tabs[0]?.path ?? null;
+    useSchemes.setState({ views: readViews(saved.views) });
     set({ open: new Set(strings(saved.open)), tabs, active });
     const { recent } = setting();
     useSettings.getState().set({ recent: [{ path: project.path, name: project.name }, ...recent.filter((r) => r.path !== project.path)].slice(0, 8) });
@@ -124,6 +149,8 @@ export const createProject = (parent: string, name: string) => enter(() => api.c
 
 /** Сохраняет всё перед уходом. `false`, если человек решил остаться. */
 export async function leave(): Promise<boolean> {
+  await settled();
+  await flushSchemes();
   const stuck = await docs.flush();
   if (stuck.length) {
     const t = tr();
@@ -138,6 +165,7 @@ export async function closeProject() {
   if (!(await leave())) return;
   await api.close().catch(() => {});
   docs.drop('');
+  forgetSchemes();
   set({ ...EMPTY });
 }
 
@@ -155,13 +183,20 @@ let stateTimer: ReturnType<typeof setTimeout> | undefined;
 async function saveState() {
   clearTimeout(stateTimer);
   const s = get();
-  if (s.project) await api.stateSave(JSON.stringify({ open: [...s.open], tabs: s.tabs.map((t) => t.path), active: s.active }));
+  if (s.project) await api.stateSave(JSON.stringify({ open: [...s.open], tabs: s.tabs.map((t) => t.path), active: s.active, views: useSchemes.getState().views }));
 }
 useApp.subscribe((s, old) => {
-  if (!s.project || s.project !== old.project || (s.open === old.open && s.tabs === old.tabs && s.active === old.active)) return;
+  if (s.project && s.project === old.project && (s.open !== old.open || s.tabs !== old.tabs || s.active !== old.active)) planState();
+});
+function planState() {
   clearTimeout(stateTimer);
   stateTimer = setTimeout(() => void saveState().catch(() => {}), 800);
-});
+}
+/** Запоминает место и масштаб схемы. */
+export function keepView(path: string, view: View) {
+  useSchemes.setState((s) => ({ views: { ...s.views, [path]: view } }));
+  planState();
+}
 
 /** Сообщение от слежения за папкой. Пустая строка в списке значит, что часть событий потерялась. */
 export async function onDisk(paths: string[]) {
@@ -267,8 +302,10 @@ export function startDraft(draft: Draft) {
   set({ draft });
 }
 
-function applyMoved(moved: Moved[]) {
+/** Папки и файлы переехали: вкладки, тексты и раскрытые папки идут за ними. */
+export function applyMoved(moved: Moved[]) {
   docs.moved(moved, follow);
+  movedSchemes((p) => follow(p, moved));
   set((s) => ({
     tabs: s.tabs.map((t) => ({ ...t, path: follow(t.path, moved) })),
     active: s.active && follow(s.active, moved),
@@ -300,8 +337,16 @@ export async function rename(path: string, name: string): Promise<boolean> {
     set({ draft: null });
     return true;
   }
+  const place = useSchemes.getState().places.get(path);
+  if (place) {
+    const node = useSchemes.getState().all.find((s) => s.path === place.scheme)?.nodes.find((n) => n.id === place.id);
+    const ok = await editNode(place.scheme, place.id, name, node?.note ?? '');
+    if (ok) set({ draft: null });
+    return ok;
+  }
   try {
     await docs.flush(path);
+    await flushSchemes(path);
     const to = await api.rename(path, name);
     applyMoved([{ from: path, to }]);
     set({ draft: null });
@@ -317,7 +362,7 @@ export async function move(paths: string[], dir: string) {
   const list = topmost(paths).filter((p) => dirOf(p) !== dir);
   if (!list.length) return;
   try {
-    for (const p of list) await docs.flush(p);
+    for (const p of list) { await docs.flush(p); await flushSchemes(p); }
     applyMoved(await api.move(list, dir));
     if (dir) toggle(dir, true);
     await refresh();
@@ -329,6 +374,7 @@ export async function move(paths: string[], dir: string) {
 
 export async function duplicate(path: string) {
   try {
+    if (isScheme(path)) return void copyScheme(path);
     await docs.flush(path);
     const to = await api.duplicate(path);
     await refresh();
@@ -338,18 +384,24 @@ export async function duplicate(path: string) {
   }
 }
 
+/** Закрывает вкладки всего, что лежало в этих папках. Сохранить тексты нужно до этого. */
+export function closeInside(list: string[]) {
+  for (const p of list) docs.drop(p);
+  set((s) => {
+    const tabs = s.tabs.filter((x) => !list.some((p) => isInside(x.path, p)));
+    return { tabs, active: tabs.some((x) => x.path === s.active) ? s.active : (tabs.at(-1)?.path ?? null) };
+  });
+}
+
 export async function remove(paths: string[]) {
   const list = topmost(paths);
   if (!list.length) return;
   const t = tr();
   try {
-    for (const p of list) await docs.flush(p);
+    for (const p of list) { await docs.flush(p); await flushSchemes(p); }
     const gone = await api.trash(list);
-    for (const p of list) docs.drop(p);
-    set((s) => {
-      const tabs = s.tabs.filter((x) => !list.some((p) => isInside(x.path, p)));
-      return { tabs, active: tabs.some((x) => x.path === s.active) ? s.active : (tabs.at(-1)?.path ?? null), picked: [] };
-    });
+    closeInside(list);
+    set({ picked: [] });
     await refresh();
     const text = list.length === 1 ? t('toast.trashed', { name: nameOf(list[0]!) }) : t.n('toast.trashedMany', list.length);
     toast(text, { action: { name: t('common.undo'), run: () => void restoreTrash(gone.map((g) => g.id)) } });
@@ -395,3 +447,6 @@ export async function importFiles(sources: string[], dir: string | null) {
   toast(t.n('toast.added', added.length, { where: places }));
   if (added.length === 1 && kindOf(added[0]!) !== 'other' && !get().entries.find((e) => e.path === added[0])?.dir) openFile(added[0]!);
 }
+
+/** Как назвать файл для человека: у сценария ноды это название ноды. */
+export const titleOf = (path: string) => placeOf(path)?.name ?? nameOf(path);

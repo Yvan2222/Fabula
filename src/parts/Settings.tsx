@@ -10,14 +10,15 @@ import { Choice, Frame, Range, Switch } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { CopiesPart, TrashPart } from './History';
 
-const GROUPS: [Key, Section[]][] = [['set.group.app', ['look', 'anim', 'lang', 'keys']], ['set.group.work', ['doc']], ['set.group.project', ['files', 'backup']]];
+const GROUPS: [Key, Section[]][] = [['set.group.app', ['look', 'anim', 'lang', 'keys']], ['set.group.work', ['doc', 'graph']], ['set.group.project', ['files', 'backup']]];
 /** Слова, по которым раздел находится в поиске: названия всех его строк. */
 const WORDS: Record<Section, Key[]> = {
   look: ['look.colour', 'look.own', 'look.frames', 'look.font', 'look.corner', 'look.dense', 'look.scale'],
-  anim: ['anim.on', 'anim.open', 'anim.speed', 'anim.amb', 'anim.sys'],
+  anim: ['anim.on', 'anim.open', 'anim.speed', 'anim.amb', 'anim.flow', 'anim.sys'],
   lang: ['lang.fallback', 'lang.file'],
   keys: ACTIONS.map((a) => `action.${a}` as Key),
   doc: ['doc.size', 'doc.width', 'doc.font', 'doc.spell', 'doc.marks'],
+  graph: ['graphset.grid', 'graphset.snap', 'graphset.lines', 'graphset.carry', 'graphset.dbl'],
   files: ['files.reopen', 'files.drop', 'files.watch', 'files.hidden'],
   backup: ['backup.save', 'backup.copies', 'backup.trash', 'copies.title', 'trash.title'],
 };
@@ -67,6 +68,13 @@ export function SettingsScreen({ section }: { section: Section }) {
           <Choice name={t('doc.font')} value={s.docFont} list={opts('docFont')} set={(docFont) => set({ docFont })} />
           <Switch name={t('doc.spell')} hint={t('doc.spellHint')} on={s.spell} set={(spell) => set({ spell })} />
           <Switch name={t('doc.marks')} hint={t('doc.marksHint')} on={s.marks} set={(marks) => set({ marks })} />
+        </section>}
+        {section === 'graph' && <section>
+          <Choice name={t('graphset.lines')} value={s.lines} list={opts('lines')} set={(lines) => set({ lines })} />
+          <Switch name={t('graphset.grid')} on={s.grid} set={(grid) => set({ grid })} />
+          <Switch name={t('graphset.snap')} hint={t('graphset.snapHint')} on={s.snap} set={(snap) => set({ snap })} />
+          <Switch name={t('graphset.carry')} hint={t('graphset.carryHint')} on={s.carry} set={(carry) => set({ carry })} />
+          <Choice name={t('graphset.dbl')} value={s.dbl} list={opts('dbl')} set={(dbl) => set({ dbl })} />
         </section>}
         {section === 'files' && <section>
           <Switch name={t('files.reopen')} on={s.reopen} set={(reopen) => set({ reopen })} />
@@ -198,6 +206,7 @@ function Anim({ s, set }: { s: All; set: Patch }) {
         <Choice name={t('anim.open')} value={s.open} list={opts('open')} set={(v) => change({ open: v })} />
         <Choice name={t('anim.speed')} value={s.speed} list={opts('speed')} set={(speed) => change({ speed })} />
         <Switch name={t('anim.amb')} hint={t('anim.ambHint')} on={s.amb} set={(amb) => set({ amb })} />
+        <Switch name={t('anim.flow')} hint={t('anim.flowHint')} on={s.flow} set={(flow) => set({ flow })} />
         <Switch name={t('anim.sys')} hint={t('anim.sysHint')} on={s.sysMotion} set={(sysMotion) => set({ sysMotion })} />
       </section>
     </>
@@ -279,7 +288,7 @@ function KeyList({ s, set }: { s: All; set: Patch }) {
               if (e.key === 'Backspace') { put(a, ''); return setRec(null); }
               const combo = comboOf(e.nativeEvent);
               if (!combo) return;
-              if (!allowed(combo)) return setBad(a);
+              if (!allowed(combo, a)) return setBad(a);
               put(a, combo);
               setBad(null);
               setRec(null);

@@ -22,6 +22,12 @@ const PATHS = {
   clock: 'M12 3a9 9 0 1 0 .01 0zM12 7v5l4 2',
   back: 'M9 6l-6 6 6 6M3 12h18',
   check: 'M5 13l5 5L20 6',
+  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  copy: 'M8 8h12v12H8zM16 8V4H4v12h4',
+  plus: 'M12 5v14M5 12h14',
+  undo: 'M8 5L4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11H9',
+  redo: 'M16 5l4 4-4 4M20 9H10a5.500 5.500 0 0 0 0 11h5',
+  dots: 'M5 12h.01M12 12h.01M19 12h.01',
 } as const;
 export type IconName = keyof typeof PATHS;
 

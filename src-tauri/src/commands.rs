@@ -3,7 +3,7 @@
 
 use crate::error::{AppError, Result};
 use crate::files::{Import, Moved, TextDoc};
-use crate::{appdata, backup, files, paths, project, search, trash, watch};
+use crate::{appdata, backup, files, graph, paths, project, search, trash, watch};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -188,6 +188,41 @@ pub fn copy_restore(open: State<'_, Open>, id: String, only: Option<Vec<String>>
 #[tauri::command(async)]
 pub fn search_text(open: State<'_, Open>, query: String) -> Result<Vec<search::Hit>> {
     search::text(&open.root()?, &query, 60)
+}
+
+#[tauri::command(async)]
+pub fn scheme_all(open: State<'_, Open>) -> Result<Vec<graph::Scheme>> {
+    graph::all(&open.root()?)
+}
+
+#[tauri::command(async)]
+pub fn scheme_create(open: State<'_, Open>, series: String, name: String) -> Result<String> {
+    graph::create(&open.root()?, &series, &name)
+}
+
+#[tauri::command(async)]
+pub fn scheme_copy(open: State<'_, Open>, path: String, name: String) -> Result<String> {
+    graph::copy(&open.root()?, &path, &name)
+}
+
+#[tauri::command(async)]
+pub fn scheme_save(open: State<'_, Open>, path: String, layout: graph::Layout) -> Result<()> {
+    graph::save(&open.root()?, &path, &layout)
+}
+
+#[tauri::command(async)]
+pub fn node_create(open: State<'_, Open>, dir: String, title: String) -> Result<graph::Node> {
+    graph::node_create(&open.root()?, &dir, &title)
+}
+
+#[tauri::command(async)]
+pub fn node_edit(open: State<'_, Open>, path: String, title: String, note: String) -> Result<graph::Node> {
+    graph::node_edit(&open.root()?, &path, &title, &note)
+}
+
+#[tauri::command(async)]
+pub fn node_move(open: State<'_, Open>, from: String, dir: String, name: Option<String>) -> Result<Moved> {
+    graph::node_move(&open.root()?, &from, &dir, name.as_deref())
 }
 
 /// Открытые вкладки и раскрытые папки: лежат в самом проекте и переезжают вместе с ним.

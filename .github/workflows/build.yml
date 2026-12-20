@@ -53,12 +53,19 @@ jobs:
       - name: Установка и запуск
         shell: pwsh
         run: |
+          $home1 = "$env:LOCALAPPDATA\Фабула"
           Start-Process ready\Fabula-setup.exe -ArgumentList '/S' -Wait
+          # Обновление поверх: свои темы и языки должны остаться на месте.
+          New-Item -ItemType Directory -Force "$home1\Темы" | Out-Null
+          Set-Content "$home1\Темы\Моя.json" '{}'
+          Start-Process ready\Fabula-setup.exe -ArgumentList '/S' -Wait
+          if (-not (Test-Path "$home1\Темы\Моя.json")) { throw 'Обновление удалило свои темы' }
+          Remove-Item "$home1\Темы\Моя.json"
           # Отладочный порт нужен только проверке. Сборка идёт с правами администратора, поэтому переменная окружения не действует.
           $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
           New-Item -Force $key | Out-Null
           Set-ItemProperty $key -Name 'fabula.exe' -Value '--remote-debugging-port=9333'
-          node tests/smoke.mjs "$env:LOCALAPPDATA\Фабула\fabula.exe" shots
+          node tests/smoke.mjs "$home1\fabula.exe" shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:

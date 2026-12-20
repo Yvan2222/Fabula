@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../core/api';
 import { useT } from '../core/i18n';
-import { openFile, useApp } from '../core/store';
-import { dirOf, match, nameOf } from '../core/tree';
+import { isService, openFile, titleOf, useApp } from '../core/store';
+import { placeOf, useSchemes } from '../core/schemes';
+import { dirOf, match } from '../core/tree';
 import type { Hit } from '../core/types';
 import { Icon } from '../ui/Icon';
 import { iconOf, tintOf } from '../ui/fileLook';
@@ -12,7 +13,9 @@ import { focusView } from './Tree';
 /** Поиск по именам файлов и по тексту внутри них. */
 export function Palette() {
   const t = useT();
-  const entries = useApp((s) => s.entries);
+  const everything = useApp((s) => s.entries);
+  const places = useSchemes((s) => s.places);
+  const entries = useMemo(() => everything.filter((e) => !isService(e.path)), [everything]);
   const tabs = useApp((s) => s.tabs);
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<Hit[]>([]);
@@ -21,10 +24,11 @@ export function Palette() {
   const close = () => useApp.setState({ palette: false });
 
   const files = useMemo(() => {
-    if (query.trim()) return match(entries, query, 12);
+    // Сценарий ноды ищем по её названию: сами файлы называются одинаково.
+    if (query.trim()) return match(entries, query, 12, (p) => (placeOf(p) ? `${dirOf(p)}/${placeOf(p)!.name}` : p));
     const open = tabs.map((x) => x.path);
     return entries.filter((e) => open.includes(e.path)).concat([...entries].filter((e) => !e.dir && !open.includes(e.path)).sort((a, b) => b.time - a.time).slice(0, 10));
-  }, [entries, query, tabs]);
+  }, [entries, query, tabs, places]);
 
   useEffect(() => {
     setAt(0);
@@ -66,11 +70,11 @@ export function Palette() {
           <div className="findbox"><Icon name="search" size={18} color="var(--mu)" /><input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('find.hint')} aria-label={t('find.title')} spellCheck={false} /></div>
           <div className="results" role="listbox" ref={list}>
             {files.map((f, i) => (
-              <button key={f.path} {...row(i)}><Icon name={iconOf(f.path)} color={tintOf(f.path)} /><span className="name">{nameOf(f.path)}</span><small>{dirOf(f.path)}</small></button>
+              <button key={f.path} {...row(i)}><Icon name={iconOf(f.path)} color={tintOf(f.path)} /><span className="name">{titleOf(f.path)}</span><small>{placeOf(f.path)?.scheme ?? dirOf(f.path)}</small></button>
             ))}
             {hits.length > 0 && <h3>{t('find.inside')}</h3>}
             {hits.map((h, k) => (
-              <button key={`${h.path}:${h.line}`} className="hit" {...row(files.length + k)}><span className="quote">{h.before}<mark>{h.hit}</mark>{h.after}</span><small>{nameOf(h.path)}, {t('find.lineN', { n: h.line })}</small></button>
+              <button key={`${h.path}:${h.line}`} className="hit" {...row(files.length + k)}><span className="quote">{h.before}<mark>{h.hit}</mark>{h.after}</span><small>{titleOf(h.path)}, {t('find.lineN', { n: h.line })}</small></button>
             ))}
             {query.trim() && !all.length && <p className="none">{t('find.nothing')}</p>}
           </div>

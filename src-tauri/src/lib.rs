@@ -3,6 +3,7 @@ mod backup;
 mod commands;
 mod error;
 mod files;
+mod graph;
 mod paths;
 mod project;
 mod search;
@@ -52,6 +53,13 @@ pub fn run() {
             commands::copy_read,
             commands::copy_restore,
             commands::search_text,
+            commands::scheme_all,
+            commands::scheme_create,
+            commands::scheme_copy,
+            commands::scheme_save,
+            commands::node_create,
+            commands::node_edit,
+            commands::node_move,
             commands::state_load,
             commands::state_save,
             commands::settings_load,

@@ -2,7 +2,7 @@
 // Подключается к окну через отладочный порт WebView2, ничего ставить не нужно.
 // Запуск: node tests/smoke.mjs <путь к fabula.exe> <папка для снимков>
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -73,6 +73,24 @@ const press = async (key, code, keyCode, ctrl = false) => {
   for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: keyCode, modifiers: ctrl ? 2 : 0 });
 };
 const type = (text) => send('Input.insertText', { text });
+/** Настоящая мышь: нажать в первой точке, провести через остальные и отпустить. */
+const drag = async (...points) => {
+  const at = (kind, [x, y], buttons) => send('Input.dispatchMouseEvent', { type: kind, x, y, button: kind === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: kind === 'mouseMoved' ? 0 : 1 });
+  await at('mouseMoved', points[0], 0);
+  await at('mousePressed', points[0], 1);
+  for (let i = 1; i < points.length; i++) for (let k = 1; k <= 8; k++) { const [a, b] = [points[i - 1], points[i]]; await at('mouseMoved', [a[0] + ((b[0] - a[0]) * k) / 8, a[1] + ((b[1] - a[1]) * k) / 8], 1); await sleep(15); }
+  await at('mouseReleased', points.at(-1), 0);
+  await sleep(300);
+};
+/** Середина ноды на экране. */
+const node = (name) => js('const n=[...document.querySelectorAll(".nd:not(.soon)")].find(e=>e.querySelector("b")?.textContent===arguments[0]);if(!n)return null;const r=n.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2+6]', name);
+const draft = async (name) => {
+  await until(`заготовка «${name}»`, () => js('return document.activeElement?.closest(".nd.soon")!=null'));
+  await type(name);
+  await press('Enter', 'Enter', 13);
+  await until(`нода «${name}»`, () => node(name));
+  await sleep(250);
+};
 
 let code = 0;
 try {
@@ -108,10 +126,47 @@ try {
   await until('настройки', () => js('return !!document.querySelector(".settings")'));
   await sleep(700);
   await shot('4-settings');
+  await press('Escape', 'Escape', 27);
+  await sleep(500);
+
+  // Схема: ноды, папки, перенос и отмена.
+  await js('document.querySelector(".rail .ib:nth-of-type(3)").click()');
+  await until('каталог схем', () => js('return !!document.querySelector(".page .btn.main")'));
+  await js('document.querySelector(".page .btn.main").click()');
+  await until('окно новой схемы', () => js('return document.querySelectorAll(".modal input").length===2'));
+  for (const [i, text] of ['Серия 1', 'Основная линия'].entries()) { await js('const e=document.querySelectorAll(".modal input")[arguments[0]];e.focus();e.select()', i); await type(text); }
+  await js('document.querySelector(".modal .btn.main").click()');
+  const map = join(root, 'Схемы', 'Серия 1', 'Основная линия');
+  await until('схема на диске', () => existsSync(join(map, 'схема.json')));
+  await until('поле схемы', () => js('return document.activeElement?.className==="graph"'));
+  // Русская раскладка: на месте N стоит «т», на месте B — «и».
+  for (const name of ['Манодрево', 'Спор чародеев', 'Кто там?']) { await press('т', 'KeyN', 78); await draft(name); }
+  await drag(await node('Спор чародеев'));
+  for (const name of ['Перемирие', 'Клятва']) { await press('и', 'KeyB', 66); await draft(name); }
+  await until('папки веток', () => existsSync(join(map, 'Спор чародеев', 'Перемирие', 'Клятва', 'нода.json')) && existsSync(join(map, 'Кто там', 'сценарий.md')));
+  await press('0', 'Digit0', 48);
+  await sleep(400);
+  await shot('5-scheme');
+  const [a, b] = [await node('Манодрево'), await node('Спор чародеев')];
+  await drag(await node('Перемирие'), [(a[0] + b[0]) / 2, a[1] + 4]);
+  await until('ветвь встала в линию вместе с папкой', () => existsSync(join(map, 'Перемирие', 'Клятва', 'сценарий.md')));
+  await press('я', 'KeyZ', 90, true);
+  await until('отмена вернула папку', () => existsSync(join(map, 'Спор чародеев', 'Перемирие', 'Клятва', 'сценарий.md')));
+  await until('нода на месте', () => js('return [...document.querySelectorAll(".nd")].some(e=>e.querySelector("b")?.textContent==="Клятва"&&e.querySelector(".ear").textContent==="2.1.1")'));
+  renameSync(join(map, 'Манодрево'), join(map, 'Древо маны'));
+  await until('новое имя из Проводника', () => node('Древо маны'));
+  await drag(await node('Древо маны'));
+  await press('Enter', 'Enter', 13);
+  await until('сценарий ноды', () => js('return document.activeElement?.className.includes("cm-content")'));
+  await type('Корни светятся.');
+  await until('текст ноды на диске', () => readFileSync(join(map, 'Древо маны', 'сценарий.md'), 'utf8').includes('Корни светятся.'));
+  await js('document.querySelector(".rail .ib:nth-of-type(3)").click()');
+  await sleep(600);
+  await shot('6-schemes');
+
   const errors = await js('return __err');
   if (errors.length) throw new Error(`ошибки в окне: ${errors.join('; ')}`);
   // Закрытие как крестиком: последняя правка должна попасть в файл.
-  await press('Escape', 'Escape', 27);
   await js(`${row} r.click()`, 'Сценарий/Серия 1, план.md');
   await sleep(600);
   await js('document.querySelector(".cm-content").focus()');

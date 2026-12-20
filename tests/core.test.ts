@@ -47,8 +47,9 @@ describe('клавиши', () => {
     expect(clashes(DEFAULT_KEYS, 'find')).toBe(false);
     expect(clashes({ ...DEFAULT_KEYS, save: 'Ctrl+P' }, 'find')).toBe(true);
     expect(clashes({ ...DEFAULT_KEYS, save: '', find: '' }, 'find')).toBe(false);
-    expect(['A', 'Shift+A', 'Space', 'F12x'].map(allowed)).toEqual([false, false, false, false]);
-    expect(['Ctrl+A', 'Alt+Space', 'F2', 'Shift+F5'].map(allowed)).toEqual([true, true, true, true]);
+    expect(['A', 'Shift+A', 'Space', 'F12x'].map((c) => allowed(c))).toEqual([false, false, false, false]);
+    expect([allowed('N', 'moment'), allowed('N', 'save'), allowed('Space', 'moment')]).toEqual([true, false, false]);
+    expect(['Ctrl+A', 'Alt+Space', 'F2', 'Shift+F5'].map((c) => allowed(c))).toEqual([true, true, true, true]);
   });
 });
 

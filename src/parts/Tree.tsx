@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { api } from '../core/api';
 import { useDocs } from '../core/docs';
 import { tr, useT } from '../core/i18n';
+import { SCRIPT, seriesOf } from '../core/graph';
+import { isScheme, showNode, useSchemes } from '../core/schemes';
 import { setting, useSetting, useSettings } from '../core/settings';
 import {
   closeProject, collapseAll, createFile, currentDir, duplicate, fail, fillCatalogs, move, needsCatalogs, openFile, openProject, pick, remove, rename, startDraft, toggle, useApp,
@@ -11,6 +13,7 @@ import { dirOf, isInside, nameOf, rows, stemOf, type Row } from '../core/tree';
 import { Icon } from '../ui/Icon';
 import { iconOf, tintOf } from '../ui/fileLook';
 import { IconButton } from '../ui/kit';
+import { newScheme } from './NewScheme';
 import { askFolder, newProject } from './Start';
 
 const HEIGHT = { tight: 25, mid: 29, loose: 35 };
@@ -68,6 +71,8 @@ function fileMenu(paths: string[], isDir: boolean): MenuItem[] {
     list.push({ name: t('tree.reveal'), line: !one, run: () => void api.reveal(one).catch(fail) });
     if (one && !isDir) list.push({ name: t('tree.launch'), run: () => void api.launch(one).catch(fail) });
   }
+  if (one && !isDir && one.startsWith('Сценарий/')) list.push({ name: t('scheme.forScript'), line: true, run: () => newScheme(stemOf(one).split(/[,.]/)[0]!.trim()) });
+  if (one && isDir && (one === 'Схемы' || /^Схемы\/[^/]+$/.test(one)) && !isScheme(one)) list.push({ name: t('graph.new'), line: true, run: () => newScheme(one === 'Схемы' ? '' : seriesOf(`${one}/x`)) });
   if (paths[0]) list.push({ name: one ? t('tree.delete') : t.n('tree.deleteMany', paths.length), keys: t('key.Delete'), danger: true, line: one !== null, run: () => void remove(paths) });
   return list;
 }
@@ -76,6 +81,8 @@ export function Tree() {
   const t = useT();
   const { project, tree, open, picked, active, draft, over, truncated } = useApp();
   const info = useDocs((s) => s.info);
+  const places = useSchemes((s) => s.places);
+  useSchemes((s) => s.all);
   const height = HEIGHT[useSetting('dense')];
   const width = useSetting('treeWidth');
   const recent = useSetting('recent');
@@ -238,6 +245,8 @@ export function Tree() {
             const { path, dir } = r.entry;
             const editing = draft?.mode === 'rename' && draft.path === path;
             const dirty = info[path]?.dirty;
+            const place = dir ? places.get(path) : undefined;
+            const name = place ? `${place.num}. ${place.name}` : nameOf(path);
             return (
               <div
                 key={path} id={`row-${i}`} role="treeitem" aria-level={r.depth + 1} aria-selected={picked.includes(path)} aria-expanded={dir ? open.has(path) : undefined} data-path={path}
@@ -248,18 +257,21 @@ export function Tree() {
                   if (editing) return;
                   select(path, e);
                   if (e.ctrlKey || e.shiftKey) return;
-                  if (dir) toggle(path);
+                  if ((e.target as HTMLElement).closest('.caret')) toggle(path);
+                  else if (place) { showNode(place); if (r.count && !open.has(path)) toggle(path, true); }
+                  else if (isScheme(path)) { openFile(path); toggle(path, true); }
+                  else if (dir) toggle(path);
                   else openFile(path);
                 }}
-                onDoubleClick={() => { if (!dir && !editing) { openFile(path, { pin: true }); focusView(); } }}
+                onDoubleClick={() => { if (place && !editing) { openFile(`${path}/${SCRIPT}`, { pin: true }); focusView(); } else if ((!dir || isScheme(path)) && !editing) { openFile(path, { pin: true }); focusView(); } }}
                 onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); if (!editing) showMenu(e.clientX, e.clientY, path, dir); }}
               >
                 <span className="caret">{dir && r.count > 0 && <Icon name="caret" size={10} width={3} turn={open.has(path) ? 90 : 0} />}</span>
-                <Icon name={iconOf(path, dir)} color={dir && r.depth > 0 ? 'var(--mu)' : tintOf(path)} />
+                <Icon name={dir && isScheme(path) ? 'graph' : iconOf(path, dir)} color={dir && r.depth > 0 && !place?.main && !isScheme(path) ? 'var(--mu)' : tintOf(path)} />
                 {editing ? (
-                  <NameInput start={nameOf(path)} stem={dir ? nameOf(path).length : stemOf(path).length} folder={dir} done={(v) => rename(path, v)} cancel={() => useApp.setState({ draft: null })} />
+                  <NameInput start={place?.name ?? nameOf(path)} stem={dir ? (place?.name ?? nameOf(path)).length : stemOf(path).length} folder={dir} done={(v) => rename(path, v)} cancel={() => useApp.setState({ draft: null })} />
                 ) : (
-                  <span className="rowtext">{nameOf(path)}</span>
+                  <span className="rowtext">{name}</span>
                 )}
                 {dirty && <span className="dirt" title={t('status.dirty')} />}
                 {dir && r.count > 0 && <span className="count">{r.count}</span>}

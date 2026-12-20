@@ -6,13 +6,18 @@ import { useEffect, useState } from 'react';
 import { api } from './core/api';
 import { docs } from './core/docs';
 import { useLang, useT } from './core/i18n';
-import { actionFor, comboOf, isBrowserKey, type Action } from './core/keys';
+import { CATALOG } from './core/graph';
+import { actionFor, comboOf, isBrowserKey, onGraph, type Action } from './core/keys';
 import { derive, lum } from './core/look';
+import { isScheme, useSchemes } from './core/schemes';
 import { flushSettings, paletteOf, setting, useSettings, useThemes } from './core/settings';
 import { closeTab, currentDir, fail, housekeeping, importFiles, leave, onDisk, openProject, refresh, startDraft, stepTab, useApp } from './core/store';
 import { kindOf } from './core/tree';
 import { Rail, Status } from './parts/Bars';
 import { Editor } from './parts/Editor';
+import { Graph, graphAction } from './parts/Graph';
+import { NewSchemeLayer } from './parts/NewScheme';
+import { SchemeCatalog } from './parts/Schemes';
 import { newWords, wrap } from './parts/markdown';
 import { Palette } from './parts/Palette';
 import { SettingsScreen } from './parts/Settings';
@@ -36,7 +41,7 @@ function useLook() {
     root.style.setProperty('--sp', SPEED[s.speed]);
     root.style.background = shades.bg!;
     root.style.colorScheme = lum(shades.tx!) > lum(shades.bg!) ? 'dark' : 'light';
-    Object.assign(root.dataset, { theme: s.style, corner: s.corner, font: s.font, open: s.open, fx: s.anim ? 'full' : 'off', amb: s.amb ? 'on' : 'off', sys: s.sysMotion ? 'on' : 'off' });
+    Object.assign(root.dataset, { theme: s.style, corner: s.corner, font: s.font, open: s.open, fx: s.anim ? 'full' : 'off', amb: s.amb ? 'on' : 'off', flow: s.flow ? 'on' : 'off', sys: s.sysMotion ? 'on' : 'off' });
   }, [s, files]);
   useEffect(() => void getCurrentWebview().setZoom(s.scale / 100).catch(() => {}), [s.scale]);
 }
@@ -56,7 +61,8 @@ function act(a: Action) {
     case 'nextTab': return stepTab(1);
     case 'prevTab': return stepTab(-1);
     case 'tree': return useSettings.getState().set({ treeOpen: !setting().treeOpen });
-    case 'rename': { const path = app.picked.at(-1) ?? app.active; return void (path && startDraft({ mode: 'rename', path })); }
+    case 'moment': case 'twig': case 'onlyMain': case 'undo': case 'redo': return void graphAction(a);
+    case 'rename': { if (document.activeElement?.closest('.graph') && graphAction(a)) return; const path = app.picked.at(-1) ?? app.active; return void (path && startDraft({ mode: 'rename', path })); }
     case 'bold': return void (docs.view && wrap(docs.view, '**'));
     case 'italic': return void (docs.view && wrap(docs.view, '*'));
   }
@@ -73,6 +79,8 @@ function useKeyboard() {
         if (isBrowserKey(combo)) e.preventDefault();
         return;
       }
+      // Клавиши схемы молчат там, где печатают: в тексте это обычные буквы и обычная отмена.
+      if (onGraph(a) && (!isScheme(useApp.getState().active ?? '') || (e.target as HTMLElement | null)?.closest?.('input,textarea,.cm-content,.tree'))) return;
       const { ask, menu, section, palette } = useApp.getState();
       const busy = ask || menu || document.querySelector('.modal:not(.find)');
       e.preventDefault();
@@ -135,6 +143,9 @@ function useWindow() {
 }
 
 function View({ path }: { path: string }) {
+  const scheme = useSchemes((s) => s.all.some((x) => x.path === path));
+  if (path === CATALOG) return <SchemeCatalog />;
+  if (scheme || isScheme(path)) return <Graph path={path} />;
   switch (kindOf(path)) {
     case 'text': return <Editor key={path} path={path} />;
     case 'image': return <ImageView key={path} path={path} />;
@@ -200,6 +211,7 @@ export function App() {
       {palette && project && <Palette />}
       {section && <Guard><SettingsScreen section={section} /></Guard>}
       <NewProjectLayer />
+      <NewSchemeLayer />
       <AskLayer />
       <MenuLayer />
       <ToastLayer />

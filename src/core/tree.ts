@@ -35,11 +35,13 @@ const compare = (a: Entry, b: Entry) =>
   Number(b.dir) - Number(a.dir) || rank(a) - rank(b) || order.compare(nameOf(a.path), nameOf(b.path)) || (a.path < b.path ? -1 : 1);
 
 export type Tree = Map<string, Entry[]>;
-export function build(entries: Entry[]): Tree {
+/** `rank` ставит ноды схемы по их номерам, а не по алфавиту. */
+export function build(entries: Entry[], rank?: ReadonlyMap<string, number>): Tree {
   const out: Tree = new Map([['', []]]);
   for (const e of entries) if (e.dir) out.set(e.path, []);
   for (const e of entries) out.get(dirOf(e.path))?.push(e);
-  for (const list of out.values()) list.sort(compare);
+  const at = (e: Entry) => rank?.get(e.path) ?? -1;
+  for (const list of out.values()) list.sort((a, b) => Number(b.dir) - Number(a.dir) || at(a) - at(b) || compare(a, b));
   return out;
 }
 
@@ -76,13 +78,13 @@ export function homeFor(path: string, tree: Tree): string {
 export const hasCatalogs = (tree: Tree) => CATALOGS.every(([n]) => [...tree.keys()].some((k) => k.toLowerCase() === n.toLowerCase()));
 
 /** Быстрый поиск: каждое слово запроса должно быть в пути. Выше те, у кого совпало имя. */
-export function match(entries: Entry[], query: string, limit = 40): Entry[] {
+export function match(entries: Entry[], query: string, limit = 40, called: (path: string) => string = (p) => p): Entry[] {
   const fold = (s: string) => s.toLowerCase().replaceAll('ё', 'е');
   const words = fold(query).split(/\s+/).filter(Boolean);
   const out: [number, Entry][] = [];
   for (const e of entries) {
     if (e.dir) continue;
-    const path = fold(e.path), name = fold(nameOf(e.path));
+    const path = fold(called(e.path)), name = fold(nameOf(called(e.path)));
     if (!words.every((w) => path.includes(w))) continue;
     const first = words[0] ?? '';
     const at = name.indexOf(first);
