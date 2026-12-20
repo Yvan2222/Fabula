@@ -74,7 +74,7 @@ export function Palette() {
             ))}
             {hits.length > 0 && <h3>{t('find.inside')}</h3>}
             {hits.map((h, k) => (
-              <button key={`${h.path}:${h.line}`} className="hit" {...row(files.length + k)}><span className="quote">{h.before}<mark>{h.hit}</mark>{h.after}</span><small>{titleOf(h.path)}, {t('find.lineN', { n: h.line })}</small></button>
+              <button key={`${h.path}:${h.line}`} className="hit" {...row(files.length + k)}><span className="quote">{h.before}<mark>{h.hit}</mark>{h.after.replace(/\s\^[A-Za-z0-9-]+$/, '')}</span><small>{titleOf(h.path)}, {t('find.lineN', { n: h.line })}</small></button>
             ))}
             {query.trim() && !all.length && <p className="none">{t('find.nothing')}</p>}
           </div>
