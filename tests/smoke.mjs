@@ -268,6 +268,20 @@ try {
   await shot('11-circle');
   await press('я', 'KeyZ', 90, true);
   await until('Ctrl+Z вернул вид', () => js('return !!document.querySelector(".card.v-portrait")'));
+  // Видео и референс в одной карточке: плеер не залезает на референсы ни в одном виде.
+  await drop([join(load, 'Погоня.webm')], await spot('.card .part[data-slot=boards]'));
+  await until('видео в карточке', () => js('return !!document.querySelector(".card .part[data-slot=boards] .player video")'));
+  await drop([join(load, 'Замок.png')], await spot('.card .part[data-slot=refs]'));
+  await until('референс в карточке', () => js('return !!document.querySelector(".card .part[data-slot=refs] .tile img")'));
+  const spill = 'const bad=[];const parts=[...document.querySelectorAll(".card .part")];for(const p of parts){const b=p.getBoundingClientRect();for(const c of p.querySelectorAll("*")){if(c.closest(".strip")&&!c.classList.contains("strip"))continue;const r=c.getBoundingClientRect();if(r.width&&r.right>b.right+1)bad.push([p.dataset.slot,String(c.className||c.tagName),Math.round(r.right-b.right)])}}for(const a of parts)for(const z of parts){if(a===z||a.contains(z)||z.contains(a))continue;const x=a.getBoundingClientRect(),y=z.getBoundingClientRect();if(x.left<y.right-1&&y.left<x.right-1&&x.top<y.bottom-1&&y.top<x.bottom-1)bad.push(["наслоение",a.dataset.slot,z.dataset.slot])}return bad.slice(0,6)';
+  for (const view of ['Портрет', 'Предмет', 'Круг', 'Панорама']) {
+    await js('[...document.querySelectorAll(".views button")].find(b=>b.textContent.includes(arguments[0])).click()', view);
+    await sleep(700);
+    const bad = await js(spill);
+    if (bad.length) throw new Error(`вид «${view}»: разделы карточки наслаиваются ${JSON.stringify(bad)}`);
+    if (view === 'Портрет') { await spot('.card .part[data-slot=boards]'); await shot('11b-video-refs'); }
+  }
+  await js('[...document.querySelectorAll(".views button")].find(b=>b.textContent.includes("Портрет")).click()');
   await js('document.querySelector(".tab")?.click();document.querySelector(".rail .ib:nth-of-type(4)").click()');
   await until('снова мир', () => js('return !!document.querySelector(".catalog.world")'));
   await drop([join(load, 'дракон.bbmodel')], await spot('.worldgrid'));

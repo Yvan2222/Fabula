@@ -80,7 +80,8 @@ function Facts({ card, part, tall }: { card: Card; part?: 0 | 1; tall?: boolean 
   return (
     <div ref={box} className={`facts ${tall ? 'tall' : ''}`} data-list="">
       {rows.map(({ f, i }) => <Fact key={`${i}:${f[0]}:${f[1]}`} row={f} put={(r) => put(i, r)} look={sort.look(i)} i={i} grab={(e) => sort.grab(e, i)} drop={() => set(facts.filter((_, k) => k !== i))} />)}
-      {last && blank && <Fact row={['', '']} put={(r) => put(facts.length, r)} look="" i={facts.length} close={() => setBlank(false)} next={add} />}
+      {/* Ключ меняется с каждым новым свойством: пустая строка начинается заново, а не держит только что введённое. */}
+      {last && blank && <Fact key={`new:${facts.length}`} row={['', '']} put={(r) => put(facts.length, r)} look="" i={facts.length} close={() => setBlank(false)} next={add} />}
       {last && !blank && <button type="button" className="addfact" onClick={add}><Icon name="plus" size={12} width={2.4} />{t('card.addFact')}</button>}
       <datalist id="card-keys">{words.map((w) => <option key={w} value={w} />)}</datalist>
     </div>
@@ -183,7 +184,7 @@ function CardBody({ card, at, text, quiet }: Body) {
     const made: Partial<Record<CardPart, ReactNode>> = {
       sounds: (!quiet || things.sounds.length > 0) && <Sounds key="sounds" at={at} items={things.sounds} />,
       video: (!quiet || things.boards.length > 0) && <Boards key="video" at={at} items={things.boards} />,
-      refs: (!quiet || things.refs.length > 0) && <Refs key="refs" at={at} items={things.refs} cols={3} />,
+      refs: (!quiet || things.refs.length > 0) && <Refs key="refs" at={at} items={things.refs} fit={150} />,
       used: <Scenes key="used" card={card} />,
     };
     const list = parts.filter(show).map((p) => made[p]).filter(Boolean);

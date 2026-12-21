@@ -127,8 +127,22 @@ export const Cross = ({ label, run }: { label: string; run: () => void }) => (
   <button type="button" className="unpin" aria-label={label} title={label} onClick={(e) => { e.stopPropagation(); run(); }}><Icon name="close" size={13} width={2.4} /></button>
 );
 
-export function Refs({ at, items, cols = 2 }: { at: Spot; items: Item[]; cols?: number }) {
+/** Референсы. С `fit` столбцов столько, сколько влезает картинок такой ширины (от 2 до 4). */
+export function Refs({ at, items, cols = 2, fit }: { at: Spot; items: Item[]; cols?: number; fit?: number }) {
   const t = useT();
+  const box = useRef<HTMLDivElement>(null);
+  const [fitted, setFitted] = useState(cols);
+  const any = items.length > 0;
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!fit || !el) return;
+    const count = () => { setFitted(Math.min(4, Math.max(2, Math.floor((el.clientWidth + 8) / (fit + 8))))); };
+    count();
+    const watch = new ResizeObserver(count);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [fit, any]);
+  const columns = fit ? fitted : cols;
   const sort = useSort(items.filter((x) => !x.own).length, (a, b) => void movePin(at, 'refs', a, b));
   const seen = items.filter((x) => !x.missing);
   const big = (x: Item) => openLight(seen.map((s) => ({ path: s.path })), seen.indexOf(x));
@@ -142,7 +156,7 @@ export function Refs({ at, items, cols = 2 }: { at: Spot; items: Item[]; cols?: 
   );
   return (
     <Part at={at} slot="refs">
-      {items.length > 0 && <div className="tiles" data-list="">{Array.from({ length: cols }, (_, col) => <div key={col}>{items.map((x, i) => (i % cols === col ? tile(x, i) : null))}</div>)}</div>}
+      {any && <div ref={box} className="tiles" data-list="">{Array.from({ length: columns }, (_, col) => <div key={col}>{items.map((x, i) => (i % columns === col ? tile(x, i) : null))}</div>)}</div>}
       <p className="dropbox">{t('node.emptyRefs')}</p>
     </Part>
   );

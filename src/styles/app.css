@@ -467,16 +467,17 @@ button.link:hover span { text-decoration: underline; }
 .boardtabs button:hover { background: var(--sel); }
 .boardtabs button[aria-pressed=true] { background: var(--chip); color: var(--chipInk); }
 .boardnow { max-width: 640px; }
-.player { display: grid; gap: 7px; min-width: 0; }
+.player { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; }
 .screen { display: grid; place-items: center; width: 100%; background: #000; overflow: hidden; }
 .screen img, .screen video { display: block; width: 100%; max-height: min(34vh, 420px); object-fit: contain; }
 .play { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r); background: var(--acc); color: var(--ink); }
 .play:hover:not(:disabled) { background: color-mix(in srgb, var(--acc) 86%, var(--tx)); }
 .play svg { fill: currentColor; }
-.deck { display: flex; align-items: center; gap: 4px; font-size: 13px; }
-.deck input[type=range] { flex: 1; min-width: 50px; margin: 0 6px; accent-color: var(--acc); }
-.deck .num { font-variant-numeric: tabular-nums; color: var(--mu); white-space: nowrap; }
-.deck .btn { margin-left: 6px; padding: 0 9px; }
+.deck { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; font-size: 13px; }
+.deck input[type=range] { flex: 1 1 70px; min-width: 50px; margin: 0 6px; accent-color: var(--acc); }
+.deck .num { margin-right: 2px; font-variant-numeric: tabular-nums; color: var(--mu); white-space: nowrap; }
+/* В узкой колонке кнопка кадров уходит на вторую строку и встаёт справа. */
+.deck .btn { margin-left: auto; padding: 0 9px; }
 .strip { position: relative; display: flex; gap: 4px; overflow-x: auto; padding-bottom: 4px; }
 .strip button { flex: 0 0 74px; height: 46px; background: #000; overflow: hidden; opacity: .65; }
 .strip button:hover { opacity: 1; }

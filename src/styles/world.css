@@ -110,6 +110,9 @@
 .card .figure > .dropbox { padding: 10px; }
 
 .sects { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 18px 26px; align-items: start; }
+.sects > * { min-width: 0; }
+/* Видео и референсы занимают всю строку: в половине строки плеер и картинки слишком мелкие. */
+.sects > .part[data-slot=boards], .sects > .part[data-slot=refs] { grid-column: 1 / -1; }
 .card .part { padding: 0; border: 0; }
 .card .part.over { outline: 2px solid var(--fx); outline-offset: 6px; background: none; }
 .card .part > header { margin-bottom: 6px; }
