@@ -311,10 +311,12 @@ try {
   await shot('14-tip');
 
   // Планирование: ссылки на ноду и карточку, звук прямо из строки, кадр крупно и меню «@».
-  writeFileSync(plan, `${readFileSync(plan, 'utf8')}\r\n\r\n[[Спор чародеев]] и [[Рыцарь]]. ![[Шаги.wav]]\r\n![[Погоня.webm]]\r\n`);
+  writeFileSync(plan, `${readFileSync(plan, 'utf8')}\r\n\r\n[[Спор чародеев]] и [[Рыцарь]]. ![[Шаги по пеплу.wav]]\r\n![[Погоня.webm]]\r\n`);
   await sleep(800);
   await js(`${row} r.click()`, 'Сценарий/Серия 1, план.md');
-  await until('ссылки в тексте', () => js('return !!document.querySelector(".cm-chip.k-node") && !!document.querySelector(".cm-chip.k-card") && !!document.querySelector(".soundchip")'));
+  await until('ссылка на ноду в тексте', () => js('return !!document.querySelector(".cm-chip.k-node")'));
+  await until('ссылка на карточку в тексте', () => js('return !!document.querySelector(".cm-chip.k-card")'));
+  await until('звук в тексте', () => js('return !!document.querySelector(".soundchip")'));
   await until('кадр крупно', () => js('return !!document.querySelector(".cm-big .player video")'));
   await js('document.querySelector(".soundchip").click()');
   await until('звук играет из строки', () => js('return !!document.querySelector(".soundchip.on")'));
