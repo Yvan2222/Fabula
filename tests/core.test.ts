@@ -9,6 +9,7 @@ import { DEFAULTS, paletteOf, readSettings } from '../src/core/settings';
 import { build, catalogOf, dirOf, extOf, follow, hasCatalogs, homeFor, kindOf, match, rows, stemOf, topmost } from '../src/core/tree';
 import type { Entry } from '../src/core/types';
 import en from '../src/lang/en.json';
+import { GLYPHS, wordPaths } from '../src/parts/Logo';
 import ru from '../src/lang/ru.json';
 
 const file = (path: string, time = 0): Entry => ({ path, dir: false, size: 1, time });
@@ -154,5 +155,17 @@ describe('язык', () => {
     expect(readLang({ name: 'x', text: '{' })).toBeNull();
     expect(readLang({ name: 'x', text: '{"_code":"не код"}' })!.code).toBe('ru');
     expect(readLang({ name: 'заготовка', text: template() })!.done).toBe(0);
+  });
+});
+
+describe('лого', () => {
+  it('у каждой буквы строки одной ширины', () => {
+    for (const [ch, g] of Object.entries(GLYPHS)) expect(new Set(g.map((r) => r.length)).size, ch).toBe(1);
+  });
+  it('название рисуется по-русски и по-английски, а незнакомое слово — нет', () => {
+    expect(wordPaths('Фабула')?.width).toBe(60);
+    expect(wordPaths('Fabula')).not.toBeNull();
+    expect(wordPaths('Fábula')).toBeNull();
+    expect(wordPaths('')).toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import { createProject, fail, openProject, useApp } from '../core/store';
 import { Icon } from '../ui/Icon';
 import { Frame, IconButton, Modal } from '../ui/kit';
 import { create } from 'zustand';
+import { AppIcon, Wordmark, wordPaths } from './Logo';
 
 export async function askFolder() {
   try {
@@ -71,7 +72,10 @@ export function Start() {
     <main className="start">
       <Story />
       <div className="hello">
-        <h1 className="hd">{t('app.name')}</h1>
+        <div className="brand">
+          <AppIcon size={112} />
+          <h1 className="hd">{wordPaths(t('app.name')) ? <Wordmark text={t('app.name')} unit={7} /> : t('app.name')}</h1>
+        </div>
         <p>{t('start.about')}</p>
         <div className="acts">
           <button type="button" className="btn main big" onClick={() => void askFolder()}>{t('start.open')}</button>

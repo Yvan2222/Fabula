@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.png">
+    <img src="docs/logo-light.png" alt="Фабула" width="560">
+  </picture>
+</p>
+
 # Фабула
 
 Программа для Windows, где сюжет сериала собирается из нод, а все материалы лежат рядом: референсы, сценарий, реплики, аудио, раскадровки и карточки мира.

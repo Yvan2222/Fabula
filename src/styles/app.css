@@ -198,6 +198,14 @@ kbd { font: inherit; font-size: 12.5px; color: var(--mu); }
 .story .big { fill: color-mix(in srgb, var(--deep) 45%, var(--bg)); stroke: color-mix(in srgb, var(--acc) 42%, var(--bg)); }
 .hello { position: relative; flex: 1 1 380px; max-width: 520px; }
 .hello h1 { font-size: clamp(64px, 9vw, 112px); line-height: .95; color: var(--acc); }
+.hello .brand { display: flex; align-items: center; gap: 18px; margin-left: -10px; }
+.hello .brand h1 { line-height: 0; }
+.appicon { display: block; flex: none; image-rendering: auto; user-select: none; }
+.wordmark { display: block; max-width: 100%; height: auto; }
+.wordmark .wm-gold { fill: #ffd27a; }
+.wordmark .wm-gold-shade { fill: #b07a1f; }
+.wordmark .wm-face { fill: var(--tx); }
+.wordmark .wm-shade { fill: color-mix(in srgb, var(--acc) 55%, #000); }
 .hello p { margin: 18px 0 26px; font-size: 17px; line-height: 1.5; text-wrap: pretty; max-width: 40ch; }
 .hello .acts { justify-content: flex-start; }
 .recent { position: relative; flex: 0 1 440px; min-width: min(100%, 320px); filter: drop-shadow(0 14px 26px rgb(0 0 0 / .4)); }
@@ -610,8 +618,8 @@ button.link:hover span { text-decoration: underline; }
 .tourarrow.right { right: -9px; }
 .tourarrow.up { top: -9px; }
 .tourarrow.down { bottom: -9px; }
-.tourpic { position: relative; height: 84px; margin: -6px 0 8px; }
-.tourpic svg { position: absolute; left: 50%; margin-left: -120px; }
+.tourpic { position: relative; height: 100px; margin: -6px 0 10px; }
+.tourpic .appicon { position: absolute; left: 50%; margin-left: -50px; }
 .tourpic .spark { position: absolute; animation: tourspark 3.2s ease-in-out infinite; }
 @keyframes tourspark { 0%, 100% { opacity: .25; transform: none; } 50% { opacity: 1; transform: translateY(-6px); } }
 .tourcount { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 12px; color: var(--tourgold); font-variant-numeric: tabular-nums; }

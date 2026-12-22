@@ -11,6 +11,7 @@ import type { Project } from '../core/types';
 import { openWorld } from '../core/world';
 import { comboText } from './Settings';
 import { newProject } from './Start';
+import { AppIcon } from './Logo';
 import { closeWheel, toggleWheel } from './Wheel';
 
 /*
@@ -327,20 +328,13 @@ function Tour() {
   );
 }
 
-/** Картинка приветствия: схема из трёх нод с искрами. */
+/** Картинка приветствия: иконка программы в искрах. */
 function Welcome() {
   const sparks: [number, number, number, string, number][] = [[18, 14, 6, 'var(--tourgold)', 0], [64, 52, 4, 'var(--acc)', 0.6], [300, 18, 5, 'var(--tourgold)', 1.1], [352, 58, 4, '#7fb6f5', 1.8], [120, 66, 3, '#f29bb8', 2.3], [250, 70, 3, '#62d3a6', 0.9]];
   return (
     <div className="tourpic" aria-hidden="true">
       {sparks.map(([x, y, s, c, d], i) => <span key={i} className="spark" style={{ left: x, top: y, width: s, height: s, background: c, animationDelay: `${d}s` }} />)}
-      <svg width="240" height="84" viewBox="0 0 240 84">
-        <path d="M14 52 C60 52 60 22 120 22 C180 22 180 52 226 52" stroke="var(--acc)" strokeWidth="3" fill="none" />
-        <rect x="2" y="40" width="40" height="22" fill="var(--panel)" stroke="var(--acc)" strokeWidth="2" />
-        <rect x="100" y="10" width="40" height="22" fill="var(--acc)" />
-        <rect x="198" y="40" width="40" height="22" fill="var(--panel)" stroke="var(--acc)" strokeWidth="2" />
-        <path d="M120 32 V64" stroke="var(--tx)" strokeWidth="2" />
-        <rect x="106" y="64" width="28" height="14" fill="none" stroke="var(--tx)" strokeWidth="2" />
-      </svg>
+      <AppIcon size={100} />
     </div>
   );
 }
