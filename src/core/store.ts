@@ -126,6 +126,8 @@ async function enter(start: () => Promise<Project>): Promise<boolean> {
     if (get().project && !(await leave())) return false;
     const project = await start();
     set({ ...EMPTY, project });
+    // Тексты прошлого проекта уже сохранены. У другого проекта могут быть файлы с теми же путями, и старый текст не должен их подменить.
+    docs.drop('');
     forgetSchemes();
     forgetCards();
     forgetLines();
