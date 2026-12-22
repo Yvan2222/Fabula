@@ -76,7 +76,8 @@ impl Index {
         Index { items: paths.into_iter().map(|p| (p.to_lowercase(), p)).map(|(low, p)| (p, low)).collect() }
     }
 
-    /// Путь, на который указывает ссылка. Без расширения подходит и заметка `.md`.
+    /// Путь, на который указывает ссылка. Без расширения подходит и заметка `.md`, но точное
+    /// имя важнее: `[[Рыцарь]]` ведёт на карточку «Рыцарь», а не на `Реплики/Рыцарь.md`.
     pub fn resolve(&self, target: &str) -> Option<&str> {
         let want = norm(target).to_lowercase();
         if want.is_empty() {
@@ -87,9 +88,9 @@ impl Index {
             |low: &str, w: &str| low == w || (low.len() > w.len() && low.ends_with(w) && low.as_bytes()[low.len() - w.len() - 1] == b'/');
         self.items
             .iter()
-            .filter(|(_, low)| fits(low, &want) || fits(low, &note))
-            .min_by(|a, b| a.0.chars().count().cmp(&b.0.chars().count()).then_with(|| a.0.cmp(&b.0)))
-            .map(|(p, _)| p.as_str())
+            .filter_map(|(p, low)| if fits(low, &want) { Some((0, p)) } else { fits(low, &note).then_some((1, p)) })
+            .min_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.chars().count().cmp(&b.1.chars().count())).then_with(|| a.1.cmp(b.1)))
+            .map(|(_, p)| p.as_str())
     }
 }
 
@@ -219,12 +220,15 @@ mod tests {
             "Аудио/Эффекты/Удар кристалла.wav",
             "Сценарий/Серия 1, план.md",
             "Мир/Персонажи/Рыцарь",
+            "Реплики/Рыцарь.md",
         ]);
         assert_eq!(all.resolve("спор чародеев"), Some("Схемы/Серия 1/Основная линия/Спор чародеев"));
         assert_eq!(all.resolve("Основная линия (копия)/Спор чародеев"), Some("Схемы/Серия 1/Основная линия (копия)/Спор чародеев"));
         assert_eq!(all.resolve("Удар кристалла.wav"), Some("Аудио/Эффекты/Удар кристалла.wav"));
         assert_eq!(all.resolve("Серия 1, план"), Some("Сценарий/Серия 1, план.md"));
         assert_eq!(all.resolve(" /Рыцарь/ "), Some("Мир/Персонажи/Рыцарь"));
+        assert_eq!(all.resolve("Реплики/Рыцарь"), Some("Реплики/Рыцарь.md"));
+        assert_eq!(all.resolve("Рыцарь.md"), Some("Реплики/Рыцарь.md"));
         // Часть имени — не конец пути.
         assert_eq!(all.resolve("царь"), None);
         assert_eq!(all.resolve(""), None);

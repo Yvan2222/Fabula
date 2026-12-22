@@ -39,6 +39,7 @@ describe('цель ссылки', () => {
     entry('Сценарий/Серия 1, план.md'),
     entry('Мир/Персонажи/Рыцарь', true),
     entry('Мир/Персонажи/Рыцарь/Модели/рыцарь', true),
+    entry('Реплики/Рыцарь.md'),
     entry('.скрытое/Рыцарь', true),
   ]);
 
@@ -48,6 +49,9 @@ describe('цель ссылки', () => {
     expect(all.resolve('Удар кристалла.wav')).toBe('Аудио/Эффекты/Удар кристалла.wav');
     expect(all.resolve('Серия 1, план')).toBe('Сценарий/Серия 1, план.md');
     expect(all.resolve(' /Рыцарь/ ')).toBe('Мир/Персонажи/Рыцарь');
+    // Точное имя важнее заметки с тем же именем.
+    expect(all.resolve('Реплики/Рыцарь')).toBe('Реплики/Рыцарь.md');
+    expect(all.resolve('Рыцарь.md')).toBe('Реплики/Рыцарь.md');
     expect(all.resolve('царь')).toBeNull();
     expect(all.resolve('')).toBeNull();
   });
@@ -57,6 +61,7 @@ describe('цель ссылки', () => {
     expect(all.linkTo('Аудио/Эффекты/Удар кристалла.wav')).toBe('Удар кристалла.wav');
     expect(all.linkTo('Мир/Персонажи/Рыцарь')).toBe('Рыцарь');
     expect(all.linkTo('Сценарий/Серия 1, план.md')).toBe('Серия 1, план');
+    expect(all.linkTo('Реплики/Рыцарь.md')).toBe('Реплики/Рыцарь');
     expect(all.resolve(all.linkTo('Мир/Персонажи/Рыцарь/Модели/рыцарь'))).toBe('Мир/Персонажи/Рыцарь/Модели/рыцарь');
   });
 

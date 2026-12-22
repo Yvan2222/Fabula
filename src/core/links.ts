@@ -53,22 +53,32 @@ export class Targets {
     }
   }
 
-  /** Все пути, на которые подходит цель. */
-  matches(target: string): string[] {
+  /** Все пути, на которые подходит цель. `note` — подошла только заметка `.md`, а в ссылке расширения нет. */
+  private fitting(target: string): { path: string; note: boolean }[] {
     const want = norm(target).toLowerCase();
     if (!want) return [];
     const note = `${want}.md`;
     const fits = (low: string, w: string) => low === w || (low.endsWith(w) && low[low.length - w.length - 1] === '/');
-    const pool = [...(this.byName.get(last(want)) ?? []), ...(this.byName.get(last(note)) ?? [])];
-    return [...new Set(pool)].filter((p) => { const low = p.toLowerCase(); return fits(low, want) || fits(low, note); });
+    const out: { path: string; note: boolean }[] = [];
+    for (const path of new Set([...(this.byName.get(last(want)) ?? []), ...(this.byName.get(last(note)) ?? [])])) {
+      const low = path.toLowerCase();
+      if (fits(low, want)) out.push({ path, note: false });
+      else if (fits(low, note)) out.push({ path, note: true });
+    }
+    return out;
+  }
+  matches(target: string): string[] {
+    return this.fitting(target).map((f) => f.path);
   }
 
+  /** Точное имя важнее заметки: `[[Рыцарь]]` ведёт на карточку «Рыцарь», а не на `Реплики/Рыцарь.md`. */
   resolve(target: string): string | null {
-    let best: string | null = null;
-    for (const p of this.matches(target)) {
-      if (best === null || length(p) < length(best) || (length(p) === length(best) && p < best)) best = p;
+    let best: { path: string; note: boolean } | null = null;
+    for (const f of this.fitting(target)) {
+      const better = !best || (f.note !== best.note ? !f.note : length(f.path) !== length(best.path) ? length(f.path) < length(best.path) : f.path < best.path);
+      if (better) best = f;
     }
-    return best;
+    return best?.path ?? null;
   }
 
   /**
@@ -80,7 +90,10 @@ export class Targets {
     const parts = shown.split('/');
     for (let k = 1; k <= parts.length; k++) {
       const target = parts.slice(-k).join('/');
-      const all = this.matches(target).filter((p) => !p.startsWith(`${path}/`));
+      // Заметка `.md` с тем же именем точному имени не соперник: ссылка всё равно ведёт сюда.
+      const fit = this.fitting(target).filter((f) => !f.path.startsWith(`${path}/`));
+      const exact = fit.some((f) => f.path === path && !f.note);
+      const all = fit.filter((f) => !exact || !f.note).map((f) => f.path);
       if (all.length === 1 && all[0] === path && this.resolve(target) === path) return target;
     }
     return shown;
