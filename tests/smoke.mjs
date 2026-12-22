@@ -3,7 +3,7 @@
 // Запуск: node tests/smoke.mjs <путь к fabula.exe> <папка для снимков>
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -358,6 +358,31 @@ try {
   await press('Escape', 'Escape', 27);
   await until('подсказки закрыты', () => js('return !document.querySelector(".help")'));
   console.log('  ok подсказки по F1');
+
+  // Обучение из подсказок: учебный проект в «Документах», шаги стрелкой, в конце возврат в свой проект.
+  const card = 'const c=document.querySelector(".tourcard");';
+  const titled = (title) => js(`${card} return c?.querySelector("h2")?.textContent===arguments[0] && c.getAttribute("aria-busy")==="false"`, title);
+  await press('F1', 'F1', 112);
+  await until('кнопка «Обучение»', () => js('return [...document.querySelectorAll(".modal .btn")].some((b)=>b.textContent==="Обучение")'));
+  await js('[...document.querySelectorAll(".modal .btn")].find((b)=>b.textContent==="Обучение").click()');
+  await until('приветствие', () => titled('Добро пожаловать в Фабулу'));
+  await js(`${card} c.querySelector(".btn.main").click()`);
+  await until('учебный проект', () => titled('Каталог'), 60_000);
+  const sample = join(homedir(), 'Documents', 'Фабула', 'Учебный проект');
+  for (const need of [['Раскадровки', 'Удар посохом', 'кадр 12.png'], ['Мир', 'Предметы', 'Посох манодрева', 'посох.obj'], ['Сценарий', 'Серия 1, план.md']]) {
+    if (!existsSync(join(sample, ...need))) throw new Error(`в учебном проекте нет ${need.join('/')}`);
+  }
+  await shot('20-tour');
+  for (const title of ['Четыре главные кнопки', 'Схема сюжета', 'Нода — это папка', 'Папка ноды', 'План серии', 'Круговое меню', 'Плеер кадров', 'Мир', 'Готово!']) {
+    await press('ArrowRight', 'ArrowRight', 39);
+    await until(`шаг «${title}»`, () => titled(title));
+    if (title === 'Круговое меню') await shot('21-tour-wheel');
+  }
+  await shot('22-tour-done');
+  await js(`${card} c.querySelector(".btn.main").click()`);
+  await until('свой проект снова открыт', () => js('return !document.querySelector(".tour") && (document.querySelector(".sidehead")?.textContent ?? "").includes("Мой сериал")'));
+  await until('план на месте', () => js(`${row} return !!r`, 'Сценарий/Серия 1, план.md'));
+  console.log('  ok обучение из подсказок и возврат в свой проект');
 
   const errors = await js('return __err');
   if (errors.length) throw new Error(`ошибки в окне: ${errors.join('; ')}`);

@@ -76,7 +76,13 @@ describe('аудиозаметки', () => {
 
 describe('настройки', () => {
   it('пустой и испорченный файл дают обычные настройки', () => {
-    for (const bad of [null, '', '{', '[]', '{"docSize":"big","style":"x","anim":1,"keys":5,"recent":{}}']) expect(readSettings(bad)).toEqual(DEFAULTS);
+    for (const bad of [null, '', '{', '[]', '{"docSize":"big","style":"x","anim":1,"keys":5,"recent":{}}']) expect({ ...readSettings(bad), tourSeen: false }).toEqual(DEFAULTS);
+  });
+  it('обучение показывается только при самом первом запуске', () => {
+    expect(readSettings(null).tourSeen).toBe(false);
+    expect(readSettings('{"pal":"gold"}').tourSeen).toBe(true);
+    expect(readSettings('{').tourSeen).toBe(true);
+    expect(readSettings('{"tourSeen":false}').tourSeen).toBe(false);
   });
   it('верное берёт, числа держит в границах, лишнее отбрасывает', () => {
     const s = readSettings(JSON.stringify({ docSize: 900, copies: -4, style: 'glass', lang: 'en', pal: 'gold', keys: { find: 'Ctrl+K' }, recent: [{ path: 'E:\\a', name: 'a' }, { path: 5 }], чужое: 1 }));
@@ -132,7 +138,7 @@ describe('язык', () => {
   });
   it('лишних строк нет', () => {
     const code = src('src').join('\n');
-    const made = /^(opt|pal|ink|style|action|set|err|trouble|pick)\.|^node\.(refs|boards|lines|sounds|cards)$|^model\.(bad|empty|packed|gone|nogl)$|^card\.part\.|^cardset\.(char|item|magic|place|other)$|^modelset\.(obj|glb|fbx|bbmodel)$|^rec\.(denied|nomic|failed)$/;
+    const made = /^(opt|pal|ink|style|action|set|err|trouble|pick|tour)\.|^node\.(refs|boards|lines|sounds|cards)$|^model\.(bad|empty|packed|gone|nogl)$|^card\.part\.|^cardset\.(char|item|magic|place|other)$|^modelset\.(obj|glb|fbx|bbmodel)$|^rec\.(denied|nomic|failed)$/;
     const unused = KEYS.filter((k) => !made.test(k) && !code.includes(`'${k.replace(/\.(one|few|many)$/, '')}'`));
     expect(unused).toEqual([]);
   });

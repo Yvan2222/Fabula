@@ -5,6 +5,7 @@ import { useSettings } from '../core/settings';
 import { useApp } from '../core/store';
 import { Modal } from '../ui/kit';
 import { comboText } from './Settings';
+import { startTour } from './Tour';
 
 /*
  * Подсказки по F1: все способы вставки, сочетания клавиш и кнопки мыши.
@@ -67,6 +68,7 @@ function Help() {
         </section>
       </div>
       <div className="acts">
+        <button type="button" className="btn" onClick={() => { close(); startTour(); }}>{t('help.tour')}</button>
         <button type="button" className="btn" onClick={() => { close(); useApp.setState({ section: 'keys' }); }}>{t('help.change')}</button>
         <button type="button" className="btn main" data-first onClick={close}>{t('common.close')}</button>
       </div>

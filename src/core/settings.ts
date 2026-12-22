@@ -66,6 +66,8 @@ export interface Settings extends Choice {
   copies: number; trash: number;
   recent: Recent[];
   treeOpen: boolean; treeWidth: number; volume: number;
+  /** Обучение уже показано или пропущено. */
+  tourSeen: boolean;
 }
 
 export const DEFAULTS: Settings = {
@@ -77,7 +79,7 @@ export const DEFAULTS: Settings = {
   aspects: ASPECTS, cardChar: 'portrait', cardItem: 'tooltip', cardMagic: 'circle', cardPlace: 'panorama', cardOther: 'tooltip', cardTip: true, cardSide: true,
   modelFormat: 'obj', modelLight: 'soft', modelPixels: 'auto', modelUp: 'y', modelMats: true, modelSpin: true, modelPlay: true,
   save: 'now', reopen: true, drop: 'copy', watch: true, hidden: false, updates: true, copies: 14, trash: 30,
-  recent: [], treeOpen: true, treeWidth: 264, volume: 80, nodeLeft: 240, nodeRight: 320,
+  recent: [], treeOpen: true, treeWidth: 264, volume: 80, nodeLeft: 240, nodeRight: 320, tourSeen: false,
 };
 
 /** Границы чисел: и для ползунков, и для файла настроек, который поправили руками. */
@@ -102,7 +104,8 @@ export type Section = keyof typeof SECTIONS;
 
 /** Файл настроек мог остаться от другой версии или быть исправлен руками: берём только то, что подходит. */
 export function readSettings(text: string | null): Settings {
-  const out: Settings = { ...DEFAULTS, keys: { ...DEFAULT_KEYS } };
+  // Файл уже есть — значит, программу запускали раньше, и обучение новичку здесь ни к чему.
+  const out: Settings = { ...DEFAULTS, keys: { ...DEFAULT_KEYS }, tourSeen: text !== null };
   let raw: Record<string, unknown>;
   try {
     raw = JSON.parse(text ?? '{}') as Record<string, unknown>;

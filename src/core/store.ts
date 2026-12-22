@@ -161,6 +161,9 @@ export async function housekeeping() {
 
 export const openProject = (path: string) => enter(() => api.open(path));
 export const createProject = (parent: string, name: string) => enter(() => api.create(parent, name));
+/** Открывает проект, а если его ещё нет — создаёт. Так открывается учебный проект. */
+export const openOrCreate = (parent: string, name: string, path: string) =>
+  enter(() => api.create(parent, name).catch((e: { code?: string }) => (e?.code === 'exists' ? api.open(path) : Promise.reject(e))));
 
 /** Сохраняет всё перед уходом. `false`, если человек решил остаться. */
 export async function leave(): Promise<boolean> {

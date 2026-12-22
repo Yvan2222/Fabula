@@ -22,6 +22,7 @@ import { NodeTipLayer } from './parts/Inline';
 import { InsertMenu } from './parts/InsertMenu';
 import { toggleWheel, Wheel } from './parts/Wheel';
 import { HelpLayer, toggleHelp, useHelp } from './parts/Help';
+import { startTour, tourOn, TourLayer } from './parts/Tour';
 import { watchUpdates } from './core/update';
 import { Editor } from './parts/Editor';
 import { Graph, graphAction } from './parts/Graph';
@@ -90,8 +91,8 @@ function useKeyboard() {
   useEffect(() => {
     // Одно правило для клавиш и кнопок мыши: сочетание → действие, с теми же запретами.
     const fire = (e: KeyboardEvent | MouseEvent, combo: string | null, typed: boolean) => {
-      // В настройках сейчас записывают новое сочетание: оно не должно сработать как действие.
-      if (document.querySelector('[data-recording]')) return;
+      // В настройках сейчас записывают новое сочетание или идёт обучение: сочетание не должно сработать как действие.
+      if (document.querySelector('[data-recording]') || tourOn()) return;
       if (!combo) return;
       const a = actionFor(setting().keys, combo);
       if (!a) {
@@ -241,6 +242,7 @@ export function App() {
         if (!ok) useApp.setState({ project: null });
       }
       setReady(true);
+      if (!setting().tourSeen) startTour();
       watchUpdates();
     })();
   }, []);
@@ -278,6 +280,7 @@ export function App() {
       <InsertMenu />
       <Wheel />
       <HelpLayer />
+      <TourLayer />
       <NewSchemeLayer />
       <NewCardLayer />
       <PinPickerLayer />
