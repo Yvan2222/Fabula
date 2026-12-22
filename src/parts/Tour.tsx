@@ -133,6 +133,8 @@ const STEPS: Record<Name, Step> = {
 
 /* Где встанет карточка */
 
+const TOUR_KEYS = ['ArrowRight', 'ArrowLeft', 'Enter', 'Escape'];
+
 interface Place { x: number; y: number; arrow: '' | 'left' | 'up' | 'down' | 'right'; at: number }
 const GAP = 22, EDGE = 16;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -252,15 +254,25 @@ function Tour() {
     if (e.key === 'ArrowLeft' && step > 1 && name !== 'done') { e.preventDefault(); void go(step - 1); }
   };
 
-  // Фокус мог уйти в подсвеченную часть окна: стрелки и Esc всё равно листают обучение, если не печатают текст.
+  // Фокус мог уйти в подсвеченную часть окна, например в редактор открытой страницы. Пока человек сам туда не щёлкнул,
+  // стрелки, Enter и Esc листают обучение. Щёлкнул и печатает — клавиши его.
+  const touched = useRef(false);
+  useEffect(() => { touched.current = false; }, [step]);
+  useEffect(() => {
+    const poke = (e: PointerEvent) => { if (!(e.target as HTMLElement | null)?.closest?.('.tour')) touched.current = true; };
+    addEventListener('pointerdown', poke, true);
+    return () => removeEventListener('pointerdown', poke, true);
+  }, []);
   useEffect(() => {
     const away = (e: KeyboardEvent) => {
       const at = e.target as HTMLElement | null;
-      if (card.current?.contains(at) || at?.closest?.('input, textarea, select, .cm-content, [contenteditable=true]')) return;
+      if (card.current?.contains(at) || !TOUR_KEYS.includes(e.key)) return;
+      if (touched.current && at?.closest?.('input, textarea, select, .cm-content, [contenteditable=true]')) return;
+      e.stopPropagation();
       press(e);
     };
-    addEventListener('keydown', away);
-    return () => removeEventListener('keydown', away);
+    addEventListener('keydown', away, true);
+    return () => removeEventListener('keydown', away, true);
   });
   const hold = (e: ReactMouse) => { e.preventDefault(); card.current?.focus({ preventScroll: true }); };
 
