@@ -1,5 +1,5 @@
 import { open as ask } from '@tauri-apps/plugin-dialog';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointer, type ReactNode } from 'react';
 import { api } from '../core/api';
 import type { Doc } from '../core/docs';
 import { schemeName, seriesOf, type GNode } from '../core/graph';
@@ -9,7 +9,7 @@ import { addLine, bringTo, eraseLine, movePin, openPicker, pinPaths, setFps, set
 import { shelf, soundKind, type Item, type Pins, type Shelf, type Slot } from '../core/pins';
 import { clock, lengthOf, playSound, seekSound, usePlayer } from '../core/player';
 import { openScript, showNode, startNode, useSchemes, type Place } from '../core/schemes';
-import { useSetting, useSettings } from '../core/settings';
+import { DEFAULTS, RANGES, useSetting, useSettings } from '../core/settings';
 import { fail, openFile, reveal, useApp, type MenuItem } from '../core/store';
 import { dirOf, extOf, nameOf, stemOf } from '../core/tree';
 import { findCard, openCard, useWorld } from '../core/world';
@@ -365,6 +365,31 @@ function Cast({ at, pins }: { at: Spot; pins: string[] }) {
   );
 }
 
+/** Перетаскиваемая граница между колонками папки ноды. Двойной щелчок возвращает ширину по умолчанию. */
+function Split({ edge, width, set, reset }: { edge: 'left' | 'right'; width: number; set: (w: number) => void; reset: () => void }) {
+  const t = useT();
+  const grab = useRef<{ x: number; w: number } | null>(null);
+  const sign = edge === 'left' ? 1 : -1;
+  return (
+    <div
+      role="separator" aria-orientation="vertical" aria-valuenow={width} tabIndex={0} title={t('node.split')} aria-label={t(edge === 'left' ? 'node.splitLeft' : 'node.splitRight')}
+      className={`split ${edge}`} style={edge === 'left' ? { left: width - 4 } : { right: width - 4 }}
+      onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); grab.current = { x: e.clientX, w: width }; }}
+      onPointerMove={(e) => { const g = grab.current; if (g) set(g.w + sign * (e.clientX - g.x)); }}
+      onPointerUp={() => { grab.current = null; }}
+      onDoubleClick={reset}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        set(width + sign * (e.key === 'ArrowRight' ? 16 : -16));
+      }}
+    />
+  );
+}
+
+/** Средней колонке со сценарием нужно место, поэтому боковые не растут за его счёт. */
+const MIDDLE = 380;
+
 /** Папка ноды: слева референсы, посередине раскадровка и сценарий, справа реплики и звук. */
 export function NodePage({ doc, place, node }: { doc: Doc; place: Place; node: GNode }) {
   const t = useT();
@@ -375,6 +400,13 @@ export function NodePage({ doc, place, node }: { doc: Doc; place: Place; node: G
   const things = useShelf(node);
   const sides = useSetting('sides');
   const sheet = useSheet(doc);
+  const grid = useRef<HTMLDivElement>(null);
+  const left = useSetting('nodeLeft');
+  const right = useSetting('nodeRight');
+  const fit = (w: number, range: readonly [number, number, number], other: number) =>
+    Math.round(Math.max(range[0], Math.min(range[1], w, (grid.current?.clientWidth ?? 2000) - other - MIDDLE)));
+  const setLeft = (w: number) => useSettings.getState().set({ nodeLeft: fit(w, RANGES.nodeLeft, right) });
+  const setRight = (w: number) => useSettings.getState().set({ nodeRight: fit(w, RANGES.nodeRight, left) });
   const kids = scheme?.nodes.filter((n) => n.parent === place.id).map((n) => ({ ...places.get(n.path)!, path: n.path })).sort((a, b) => a.num.localeCompare(b.num, 'ru', { numeric: true })) ?? [];
   const up = node.parent ? scheme?.nodes.find((n) => n.id === node.parent) : undefined;
   return (
@@ -393,7 +425,7 @@ export function NodePage({ doc, place, node }: { doc: Doc; place: Place; node: G
           <Mentions path={path} own={doc.path} />
         </div>
       </header>
-      <div className={`nodegrid ${sides ? '' : 'alone'}`}>
+      <div ref={grid} className={`nodegrid ${sides ? '' : 'alone'}`} style={{ '--nl': `${left}px`, '--nr': `${right}px` } as CSSProperties}>
         {sides && <aside className="left"><Refs at={at} items={things.refs} /></aside>}
         <div ref={sheet.scroll} className="scroll" onMouseDown={sheet.press}>
           {sides && <Boards key={path} at={at} items={things.boards} peek={node.pins.peek} />}
@@ -402,6 +434,8 @@ export function NodePage({ doc, place, node }: { doc: Doc; place: Place; node: G
           </section>
         </div>
         {sides && <aside className="right"><Lines key={path} at={at} pins={node.pins.lines} /><Sounds at={at} items={things.sounds} /></aside>}
+        {sides && <Split edge="left" width={left} set={setLeft} reset={() => setLeft(DEFAULTS.nodeLeft)} />}
+        {sides && <Split edge="right" width={right} set={setRight} reset={() => setRight(DEFAULTS.nodeRight)} />}
       </div>
     </div>
   );

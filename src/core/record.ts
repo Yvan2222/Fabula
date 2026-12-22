@@ -96,8 +96,16 @@ export function wav(chunks: Float32Array[], rate: number): Uint8Array {
 }
 
 /** Кладёт заметку в «Аудио/Заметки» и ждёт, пока программа увидит файл: на него сразу ставят ссылку. */
+/** Имя заметки начинается со дня и времени записи: так две заметки одной сцены не выглядят одинаково даже в узком списке. */
+export function noteName(title: string, now = new Date()): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  const when = `${two(now.getDate())}.${two(now.getMonth() + 1)}, ${two(now.getHours())}.${two(now.getMinutes())}`;
+  const about = title.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return `Заметка ${when}${about ? ` — ${about}` : ''}.wav`;
+}
+
 export async function keepNote(bytes: Uint8Array, title: string): Promise<string> {
-  const path = await api.put(NOTES_DIR, `${title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Заметка'} — заметка.wav`, bytes);
+  const path = await api.put(NOTES_DIR, noteName(title), bytes);
   await refresh();
   return path;
 }

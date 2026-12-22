@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { KEYS, readLang, template, translator, useLang } from '../src/core/i18n';
 import { actionFor, allowed, clashes, comboOf, DEFAULT_KEYS, mouseComboOf } from '../src/core/keys';
+import { noteName } from '../src/core/record';
 import { contrast, derive, PALETTES, parsePalette } from '../src/core/look';
 import { DEFAULTS, paletteOf, readSettings } from '../src/core/settings';
 import { build, catalogOf, dirOf, extOf, follow, hasCatalogs, homeFor, kindOf, match, rows, stemOf, topmost } from '../src/core/tree';
@@ -61,6 +62,15 @@ describe('клавиши', () => {
     expect(['Mouse4', 'Mouse5', 'Alt+Mouse4'].map((c) => allowed(c, 'insert'))).toEqual([true, true, true]);
     expect(['Mouse3', 'Ctrl+Mouse3', 'Shift+Mouse3'].map((c) => allowed(c, 'insert'))).toEqual([false, true, true]);
     expect(actionFor({ ...DEFAULT_KEYS, insert: 'Mouse4' }, 'Mouse4')).toBe('insert');
+  });
+});
+
+describe('аудиозаметки', () => {
+  it('имя начинается с дня и времени записи', () => {
+    const at = new Date(2026, 11, 22, 9, 5);
+    expect(noteName('Спор чародеев', at)).toBe('Заметка 22.12, 09.05 — Спор чародеев.wav');
+    expect(noteName('План: 1/2', at)).toBe('Заметка 22.12, 09.05 — План 1 2.wav');
+    expect(noteName('  ', at)).toBe('Заметка 22.12, 09.05.wav');
   });
 });
 

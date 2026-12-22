@@ -346,10 +346,18 @@ try {
   await sleep(1500);
   await shot('18-recording');
   await js('document.querySelector(".recorder .btn.main").click()');
-  await until('заметка вставлена', () => /!\[\[[^\]]*заметка[^\]]*\]\]\s*$/.test(readFileSync(plan, 'utf8')));
+  await until('заметка вставлена', () => /!\[\[[^\]]*Заметка \d\d\.\d\d[^\]]*\]\]\s*$/.test(readFileSync(plan, 'utf8')));
   const notes = readdirSync(join(root, 'Аудио', 'Заметки'));
   if (!notes.some((n) => n.endsWith('.wav') && statSync(join(root, 'Аудио', 'Заметки', n)).size > 10000)) throw new Error(`нет файла заметки: ${notes.join(', ')}`);
   console.log('  ok круговое меню и запись заметки');
+
+  // Подсказки по F1 показывают сочетания из настроек.
+  await press('F1', 'F1', 112);
+  await until('подсказки', () => js('return (document.querySelector(".help")?.innerText ?? "").includes("Ctrl+Пробел")'));
+  await shot('19-help');
+  await press('Escape', 'Escape', 27);
+  await until('подсказки закрыты', () => js('return !document.querySelector(".help")'));
+  console.log('  ok подсказки по F1');
 
   const errors = await js('return __err');
   if (errors.length) throw new Error(`ошибки в окне: ${errors.join('; ')}`);

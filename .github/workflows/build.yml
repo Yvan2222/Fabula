@@ -36,14 +36,36 @@ jobs:
       - name: Проверки ядра
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib
 
+      # С ключом из секретов установщик подписывается для обновлений. Без ключа собирается как раньше, без подписи.
       - name: Установщик
-        run: npm run tauri build
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) { npm run tauri build -- --config src-tauri/tauri.updater.json }
+          else { Write-Host 'Ключа подписи нет: обновления для этой сборки не выкладываются'; npm run tauri build }
 
       - name: Имя файла без русских букв
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force ready | Out-Null
-          Copy-Item (Get-ChildItem src-tauri\target\release\bundle\nsis\*-setup.exe | Select-Object -First 1) ready\Fabula-setup.exe
+          $exe = Get-ChildItem src-tauri\target\release\bundle\nsis\*-setup.exe | Select-Object -First 1
+          Copy-Item $exe ready\Fabula-setup.exe
+          # Подпись и описание версии для встроенного обновления. Адрес файла — тот, под которым он ляжет в Releases.
+          $sig = "$($exe.FullName).sig"
+          if (Test-Path $sig) {
+            $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
+            node tests/notes.mjs $ver notes.md
+            $info = [ordered]@{
+              version = $ver
+              notes = (Get-Content notes.md -Raw -Encoding utf8).Trim()
+              pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+              platforms = @{ 'windows-x86_64' = @{ signature = (Get-Content $sig -Raw).Trim(); url = "https://github.com/Yvan2222/Fabula/releases/download/v$ver/Fabula-setup.exe" } }
+            }
+            $info | ConvertTo-Json -Depth 5 | Out-File ready\latest.json -Encoding utf8
+            Copy-Item $sig ready\Fabula-setup.exe.sig
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: Fabula-Windows
@@ -74,9 +96,14 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      # Метка v0.7.0 и т. п. выкладывает версию в Releases: установщик, подпись и latest.json, по которому программа узнаёт о ней.
       - name: Выпуск
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME ready/Fabula-setup.exe --title "Фабула $env:GITHUB_REF_NAME" --generate-notes
+        run: |
+          $ver = $env:GITHUB_REF_NAME.TrimStart('v')
+          node tests/notes.mjs $ver notes.md
+          $files = @('ready/Fabula-setup.exe', 'ready/Fabula-setup.exe.sig', 'ready/latest.json') | Where-Object { Test-Path $_ }
+          gh release create $env:GITHUB_REF_NAME @files --title "Фабула $ver" --notes-file notes.md

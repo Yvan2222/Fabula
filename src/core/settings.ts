@@ -47,6 +47,12 @@ export interface Settings extends Choice {
   lang: string; fallback: boolean;
   keys: Keys;
   docSize: number; docWidth: number; spell: boolean; marks: boolean;
+  /** Плеер кадров: справа от текста, когда окно достаточно широкое, и крупный ли он. */
+  framesSide: boolean; framesBig: boolean;
+  /** Ширина боковых колонок папки ноды. */
+  nodeLeft: number; nodeRight: number;
+  /** Проверять при запуске, нет ли новой версии. */
+  updates: boolean;
   grid: boolean; snap: boolean; flow: boolean; carry: boolean;
   /** Мини-обзор ноды: через сколько появляется, играет ли в нём раскадровка и слышно ли её. */
   peekDelay: number; peekPlay: boolean; peekSound: boolean; counts: boolean;
@@ -66,17 +72,17 @@ export const DEFAULTS: Settings = {
   pal: 'violet', own: null, style: 'grim', corner: 'style', font: 'style', dense: 'mid', scale: 100,
   anim: true, open: 'style', speed: 'mid', amb: true, sysMotion: true,
   lang: 'ru', fallback: true, keys: DEFAULT_KEYS,
-  docSize: 16, docWidth: 780, docFont: 'plain', frameView: 'hidden', spell: true, marks: true,
+  docSize: 16, docWidth: 780, docFont: 'plain', frameView: 'hidden', spell: true, marks: true, framesSide: true, framesBig: false,
   grid: true, snap: false, lines: 'smooth', dbl: 'open', carry: true, flow: true, peek: 'hover', peekDelay: 400, peekPlay: true, peekSound: false, counts: true, sides: true, boardOpen: true,
   aspects: ASPECTS, cardChar: 'portrait', cardItem: 'tooltip', cardMagic: 'circle', cardPlace: 'panorama', cardOther: 'tooltip', cardTip: true, cardSide: true,
   modelFormat: 'obj', modelLight: 'soft', modelPixels: 'auto', modelUp: 'y', modelMats: true, modelSpin: true, modelPlay: true,
-  save: 'now', reopen: true, drop: 'copy', watch: true, hidden: false, copies: 14, trash: 30,
-  recent: [], treeOpen: true, treeWidth: 264, volume: 80,
+  save: 'now', reopen: true, drop: 'copy', watch: true, hidden: false, updates: true, copies: 14, trash: 30,
+  recent: [], treeOpen: true, treeWidth: 264, volume: 80, nodeLeft: 240, nodeRight: 320,
 };
 
 /** Границы чисел: и для ползунков, и для файла настроек, который поправили руками. */
 export const RANGES = {
-  scale: [80, 150, 5], docSize: [13, 26, 1], docWidth: [560, 1200, 20], copies: [1, 60, 1], trash: [1, 90, 1], treeWidth: [180, 560, 1], volume: [0, 100, 1], peekDelay: [100, 1500, 50],
+  scale: [80, 150, 5], docSize: [13, 26, 1], docWidth: [560, 1200, 20], copies: [1, 60, 1], trash: [1, 90, 1], treeWidth: [180, 560, 1], volume: [0, 100, 1], peekDelay: [100, 1500, 50], nodeLeft: [180, 520, 1], nodeRight: [220, 640, 1],
 } as const satisfies Partial<Record<keyof Settings, readonly [number, number, number]>>;
 
 export const SECTIONS = {
@@ -84,12 +90,12 @@ export const SECTIONS = {
   anim: ['anim', 'open', 'speed', 'amb', 'flow', 'sysMotion'],
   lang: ['lang', 'fallback'],
   keys: ['keys'],
-  doc: ['docSize', 'docWidth', 'docFont', 'frameView', 'spell', 'marks'],
+  doc: ['docSize', 'docWidth', 'docFont', 'frameView', 'framesSide', 'framesBig', 'spell', 'marks'],
   graph: ['lines', 'grid', 'snap', 'carry', 'dbl', 'counts', 'peek', 'peekDelay', 'peekPlay'],
   cards: ['cardChar', 'cardItem', 'cardMagic', 'cardPlace', 'cardOther', 'cardTip', 'aspects'],
   models: ['modelFormat', 'modelMats', 'modelPixels', 'modelLight', 'modelUp', 'modelSpin', 'modelPlay'],
   sound: ['volume', 'peekSound'],
-  files: ['reopen', 'drop', 'watch', 'hidden'],
+  files: ['reopen', 'drop', 'watch', 'hidden', 'updates'],
   backup: ['save', 'copies', 'trash'],
 } as const satisfies Record<string, readonly (keyof Settings)[]>;
 export type Section = keyof typeof SECTIONS;

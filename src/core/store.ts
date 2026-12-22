@@ -14,7 +14,7 @@ import { forgetLinks, planLinks } from './links';
 import { asError, type Entry, type Moved, type Project } from './types';
 
 export interface Tab { path: string; pinned: boolean }
-export interface Toast { id: number; text: string; bad?: boolean; /** Новое сообщение с тем же ключом встаёт на место прежнего. */ key?: string; action?: { name: string; run: () => void } }
+export interface Toast { id: number; text: string; bad?: boolean; /** Новое сообщение с тем же ключом встаёт на место прежнего. */ key?: string; action?: { name: string; run: () => void }; /** Не исчезает само, пока его не закроют. */ stay?: boolean }
 export interface MenuItem { name: string; keys?: string; danger?: boolean; line?: boolean; run: () => void }
 export interface Menu { x: number; y: number; items: MenuItem[] }
 export interface Ask { title: string; text?: string; ok: string; danger?: boolean; input?: { value: string; label: string; check?: (v: string) => string }; done: (v: string | null) => void }
@@ -56,7 +56,7 @@ let nextToast = 1;
 export function toast(text: string, more: Omit<Toast, 'id' | 'text'> = {}) {
   const id = nextToast++;
   set((s) => ({ toasts: [...s.toasts.filter((x) => !more.key || x.key !== more.key).slice(-3), { id, text, ...more }] }));
-  setTimeout(() => dismiss(id), more.action || more.bad ? 9000 : 4000);
+  if (!more.stay) setTimeout(() => dismiss(id), more.action || more.bad ? 9000 : 4000);
 }
 export const dismiss = (id: number) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
 

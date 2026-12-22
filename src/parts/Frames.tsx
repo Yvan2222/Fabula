@@ -2,12 +2,14 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 import { docs } from '../core/docs';
 import { useT } from '../core/i18n';
+import { useSettings } from '../core/settings';
 import { Icon } from '../ui/Icon';
 import { BoardPlayer, isDir, openLight, Thumb } from './Media';
 
 /*
- * Плеер кадров над текстом: один большой плеер и под ним лента миниатюр со стрелками.
+ * Плеер кадров: один плеер и под ним лента миниатюр со стрелками, как галерея в Steam.
  * В ленте все кадры и картинки, вставленные в этот текст, по порядку. Сам текст держит их значками.
+ * Главное на странице — текст, поэтому плеер по умолчанию невысокий, а на широком окне встаёт справа от текста.
  */
 
 /** Кадр в тексте: файл, подпись, место ссылки в тексте и её строка. */
@@ -21,7 +23,6 @@ interface GalleryState {
   shown: Record<string, number>;
 }
 export const useGallery = create<GalleryState>(() => ({ lists: {}, sel: {}, hidden: {}, shown: {} }));
-const SEEN = 4;
 
 /** Показать кадр, вставленный в тексте `doc` на месте `at`. Если плеера нет на экране, вернёт false. */
 export function showFrame(doc: string, at: number): boolean {
@@ -36,8 +37,16 @@ export function showFrame(doc: string, at: number): boolean {
 const pick = (doc: string, i: number) => useGallery.setState((s) => ({ sel: { ...s.sel, [doc]: i } }));
 const hide = (doc: string, on: boolean) => useGallery.setState((s) => ({ hidden: { ...s.hidden, [doc]: on } }));
 
-export function Gallery({ doc }: { doc: string }) {
+/** Ширина плеера, когда он стоит справа от текста. */
+export const sideWidth = (big: boolean) => (big ? 560 : 420);
+
+/** Сколько миниатюр видно в ленте: в невысоком плеере над текстом их больше и они мельче. */
+const seenOf = (side: boolean, big: boolean) => (side ? (big ? 4 : 3) : big ? 4 : 6);
+
+export function Gallery({ doc, side = false }: { doc: string; side?: boolean }) {
   const t = useT();
+  const big = useSettings((z) => z.s.framesBig);
+  const SEEN = seenOf(side, big);
   const list = useGallery((s) => s.lists[doc]) ?? [];
   const chosen = useGallery((s) => s.sel[doc] ?? 0);
   const hidden = useGallery((s) => !!s.hidden[doc]);
@@ -65,7 +74,7 @@ export function Gallery({ doc }: { doc: string }) {
     view.focus();
   };
   return (
-    <section className="gallery" data-doc={doc} aria-label={t('gallery.title')}>
+    <section className={`gallery ${side ? 'side' : ''} ${big ? 'big' : ''}`} data-doc={doc} aria-label={t('gallery.title')}>
       <div className="gview">
         <BoardPlayer key={cur.path} path={cur.path} />
         <span className={`gkind ${cur.picture ? 'pic' : ''}`}>{kind}</span>
@@ -74,23 +83,24 @@ export function Gallery({ doc }: { doc: string }) {
       {n > 1 && (
         <>
           <div className="gstrip">
-            {list.slice(start, start + SEEN).map((f, k) => (
-              <button key={`${f.at}`} type="button" className="gthumb" aria-label={f.label} aria-pressed={start + k === sel} onClick={() => pick(doc, start + k)}>
-                <Thumb path={f.path} alt={f.label} />
-                {f.video && <span className="gplay" aria-hidden="true"><Icon name="play" size={16} /></span>}
-              </button>
-            ))}
+            <button type="button" className="btn gprev" aria-label={t('gallery.prev')} disabled={sel === 0} onClick={() => pick(doc, sel - 1)}><Icon name="prev" /></button>
+            <div className="gthumbs" style={{ gridTemplateColumns: `repeat(${SEEN}, minmax(0, 1fr))` }}>
+              {list.slice(start, start + SEEN).map((f, k) => (
+                <button key={`${f.at}`} type="button" className="gthumb" aria-label={f.label} aria-pressed={start + k === sel} onClick={() => pick(doc, start + k)}>
+                  <Thumb path={f.path} alt={f.label} />
+                  {f.video && <span className="gplay" aria-hidden="true"><Icon name="play" size={14} /></span>}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="btn gnext" aria-label={t('gallery.next')} disabled={sel === n - 1} onClick={() => pick(doc, sel + 1)}><Icon name="next" /></button>
           </div>
-          <div className="gnav">
-            <button type="button" className="btn" aria-label={t('gallery.prev')} disabled={sel === 0} onClick={() => pick(doc, sel - 1)}><Icon name="prev" /></button>
-            <span className="gbar" aria-hidden="true"><i style={{ left: `${n > SEEN ? (start / n) * 100 : 0}%`, width: `${n > SEEN ? (SEEN / n) * 100 : 100}%` }} /></span>
-            <button type="button" className="btn" aria-label={t('gallery.next')} disabled={sel === n - 1} onClick={() => pick(doc, sel + 1)}><Icon name="next" /></button>
-          </div>
+          {n > SEEN && <span className="gbar" aria-hidden="true"><i style={{ left: `${(start / n) * 100}%`, width: `${(SEEN / n) * 100}%` }} /></span>}
         </>
       )}
       <div className="gfoot">
         <b>{cur.label}</b>
         <span>{t('gallery.line', { n: cur.line })} · {sel + 1} / {n}</span>
+        <button type="button" className="btn small" aria-pressed={big} onClick={() => useSettings.getState().set({ framesBig: !big })}>{t(big ? 'gallery.smaller' : 'gallery.bigger')}</button>
         <button type="button" className="btn small" onClick={toText}>{t('gallery.toText')}</button>
         <button type="button" className="btn small" onClick={() => hide(doc, true)}>{t('gallery.hide')}</button>
       </div>

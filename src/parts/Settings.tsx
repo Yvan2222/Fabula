@@ -1,3 +1,4 @@
+import { getVersion } from '@tauri-apps/api/app';
 import { open } from '@tauri-apps/plugin-dialog';
 import { setVolume } from '../core/player';
 import { useEffect, useRef, useState } from 'react';
@@ -7,8 +8,9 @@ import { ACTIONS, allowed, clashes, comboOf, isMouse, mouseComboOf, type Action 
 import { COLOURS, contrast, derive, PALETTES, type Palette, type PaletteId } from '../core/look';
 import { CHOICES, paletteOf, RANGES, useSettings, useThemes, VIEWS, type Aspect, type Section, type Settings as All } from '../core/settings';
 import { fail, prompt, toast, useApp } from '../core/store';
+import { checkUpdate, installUpdate, useUpdate, type Phase } from '../core/update';
 import { patchCard, useWorld } from '../core/world';
-import { Choice, Frame, Range, Switch } from '../ui/kit';
+import { Choice, Frame, Range, Row, Switch } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { CopiesPart, TrashPart } from './History';
 
@@ -72,6 +74,8 @@ export function SettingsScreen({ section }: { section: Section }) {
           <Range name={t('doc.width')} value={s.docWidth} range={RANGES.docWidth} unit=" px" set={(docWidth) => set({ docWidth })} />
           <Choice name={t('doc.font')} value={s.docFont} list={opts('docFont')} set={(docFont) => set({ docFont })} />
           <Choice name={t('doc.frames')} hint={t('doc.framesHint')} value={s.frameView} list={opts('frameView')} set={(frameView) => set({ frameView })} />
+          <Switch name={t('doc.framesSide')} hint={t('doc.framesSideHint')} on={s.framesSide} set={(framesSide) => set({ framesSide })} />
+          <Switch name={t('doc.framesBig')} hint={t('doc.framesBigHint')} on={s.framesBig} set={(framesBig) => set({ framesBig })} />
           <Switch name={t('doc.spell')} hint={t('doc.spellHint')} on={s.spell} set={(spell) => set({ spell })} />
           <Switch name={t('doc.marks')} hint={t('doc.marksHint')} on={s.marks} set={(marks) => set({ marks })} />
         </section>}
@@ -98,6 +102,7 @@ export function SettingsScreen({ section }: { section: Section }) {
           <Switch name={t('files.watch')} hint={t('files.watchHint')} on={s.watch} set={(watch) => set({ watch })} />
           <Switch name={t('files.hidden')} hint={t('files.hiddenHint')} on={s.hidden} set={(hidden) => set({ hidden })} />
         </section>}
+        {section === 'files' && <Updates on={s.updates} set={(updates) => set({ updates })} />}
         {section === 'backup' && <>
           <section>
             <Choice name={t('backup.save')} value={s.save} list={opts('save')} set={(save) => set({ save })} />
@@ -401,6 +406,29 @@ function KeyList({ s, set }: { s: All; set: Patch }) {
           >{rec === a ? t('keys.press') : comboText(s.keys[a]) || <Icon name="close" size={12} />}</button>
         </div>
       ))}
+    </section>
+  );
+}
+
+/** Версия программы и проверка обновлений. */
+function Updates({ on, set }: { on: boolean; set: (v: boolean) => void }) {
+  const t = useT();
+  const [version, setVersion] = useState('');
+  const u = useUpdate();
+  useEffect(() => { getVersion().then(setVersion, () => {}); }, []);
+  const status: Record<Phase, string> = {
+    idle: '', checking: t('update.checking'), none: t('update.none'), ready: t('update.found', { v: u.version }),
+    loading: t('update.progress', { n: u.total ? Math.round((u.got / u.total) * 100) : 0 }), failed: t('update.failed'),
+  };
+  const busy = u.phase === 'checking' || u.phase === 'loading';
+  return (
+    <section>
+      <Switch name={t('update.auto')} hint={t('update.autoHint')} on={on} set={set} />
+      <Row name={t('update.version', { v: version || '…' })} hint={status[u.phase] || undefined}>
+        {u.phase === 'ready'
+          ? <button type="button" className="btn main" onClick={() => void installUpdate()}>{t('update.install')}</button>
+          : <button type="button" className="btn" disabled={busy} onClick={() => void checkUpdate(true)}>{t('update.check')}</button>}
+      </Row>
     </section>
   );
 }

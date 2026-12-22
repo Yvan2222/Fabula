@@ -1,13 +1,13 @@
 /** Сочетания хранятся как «Ctrl+Shift+N». Буква берётся по месту клавиши, поэтому русская раскладка не мешает.
  *  Кнопки мыши пишутся так же: «Mouse3» — средняя, «Mouse4» и «Mouse5» — боковые «назад» и «вперёд». */
-export const ACTIONS = ['find', 'findDoc', 'newFile', 'newFolder', 'save', 'closeTab', 'nextTab', 'prevTab', 'tree', 'rename', 'bold', 'italic', 'settings', 'moment', 'twig', 'onlyMain', 'undo', 'redo', 'insert'] as const;
+export const ACTIONS = ['find', 'findDoc', 'newFile', 'newFolder', 'save', 'closeTab', 'nextTab', 'prevTab', 'tree', 'rename', 'bold', 'italic', 'settings', 'moment', 'twig', 'onlyMain', 'undo', 'redo', 'insert', 'help'] as const;
 export type Action = (typeof ACTIONS)[number];
 export type Keys = Record<Action, string>;
 
 export const DEFAULT_KEYS: Keys = {
   find: 'Ctrl+P', findDoc: 'Ctrl+F', newFile: 'Ctrl+N', newFolder: 'Ctrl+Shift+N', save: 'Ctrl+S', closeTab: 'Ctrl+W',
   nextTab: 'Ctrl+Tab', prevTab: 'Ctrl+Shift+Tab', tree: 'Ctrl+\\', rename: 'F2', bold: 'Ctrl+B', italic: 'Ctrl+I', settings: 'Ctrl+,',
-  moment: 'N', twig: 'B', onlyMain: 'M', undo: 'Ctrl+Z', redo: 'Ctrl+Shift+Z', insert: 'Ctrl+Space',
+  moment: 'N', twig: 'B', onlyMain: 'M', undo: 'Ctrl+Z', redo: 'Ctrl+Shift+Z', insert: 'Ctrl+Space', help: 'F1',
 };
 
 /** Работают только на схеме, поэтому им можно дать и одну букву. */

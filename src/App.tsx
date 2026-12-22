@@ -21,6 +21,8 @@ import { CardTipLayer } from './parts/CardTip';
 import { NodeTipLayer } from './parts/Inline';
 import { InsertMenu } from './parts/InsertMenu';
 import { toggleWheel, Wheel } from './parts/Wheel';
+import { HelpLayer, toggleHelp, useHelp } from './parts/Help';
+import { watchUpdates } from './core/update';
 import { Editor } from './parts/Editor';
 import { Graph, graphAction } from './parts/Graph';
 import { LightLayer } from './parts/Media';
@@ -63,6 +65,7 @@ function act(a: Action) {
   const app = useApp.getState();
   const set = useApp.setState;
   if (a === 'settings') return set({ section: app.section ? null : 'look' });
+  if (a === 'help') return toggleHelp();
   if (!app.project) return;
   switch (a) {
     case 'find': return set({ palette: !app.palette });
@@ -99,6 +102,8 @@ function useKeyboard() {
       const at = useApp.getState().active ?? '';
       const there = isScheme(at) || ((a === 'undo' || a === 'redo') && !!(placeOf(at) || cardOf(at)));
       if (onGraph(a) && (!there || (typed && (e.target as HTMLElement | null)?.closest?.('input:not([type=checkbox],[type=color],[type=range]),textarea,.cm-content,.tree')))) return;
+      // Подсказки закрываются той же клавишей, что их открыла.
+      if (a === 'help' && useHelp.getState().open) { e.preventDefault(); return toggleHelp(); }
       const { ask, menu, section, palette } = useApp.getState();
       const busy = ask || menu || document.querySelector('.modal:not(.find), .light, .cardfull');
       e.preventDefault();
@@ -236,6 +241,7 @@ export function App() {
         if (!ok) useApp.setState({ project: null });
       }
       setReady(true);
+      watchUpdates();
     })();
   }, []);
 
@@ -271,6 +277,7 @@ export function App() {
       <NodeTipLayer />
       <InsertMenu />
       <Wheel />
+      <HelpLayer />
       <NewSchemeLayer />
       <NewCardLayer />
       <PinPickerLayer />

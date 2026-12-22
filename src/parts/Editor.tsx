@@ -1,5 +1,5 @@
 import { EditorView } from '@codemirror/view';
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouse } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouse, type RefObject } from 'react';
 import { api } from '../core/api';
 import { docs, useDocs, type Doc } from '../core/docs';
 import { useT } from '../core/i18n';
@@ -12,7 +12,7 @@ import { asError } from '../core/types';
 import { cardOf, useWorld } from '../core/world';
 import { CardPage } from './Card';
 import { Title, Trouble } from './DocParts';
-import { Gallery } from './Frames';
+import { Gallery, sideWidth, useGallery } from './Frames';
 import { relook } from './markdown';
 import { NodePage } from './Node';
 
@@ -72,16 +72,38 @@ export function useSheet(doc: Doc, focus = true) {
   };
 }
 
+/** Ширина места под текстом: от неё зависит, встанет ли плеер кадров справа. */
+function useRoom(ref: RefObject<HTMLDivElement | null>) {
+  const [room, setRoom] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setRoom(el.clientWidth);
+    const watch = new ResizeObserver(() => setRoom(el.clientWidth));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [ref]);
+  return room;
+}
+
+const SIDE_GAP = 32;
+
 function Page({ doc }: { doc: Doc }) {
   const sheet = useSheet(doc);
+  const room = useRoom(sheet.scroll);
+  const s = useSettings((z) => z.s);
+  const frames = useGallery((z) => (z.lists[doc.path]?.length ?? 0) > 0 && !z.hidden[doc.path]);
+  const sideW = sideWidth(s.framesBig);
+  const side = s.framesSide && frames && room >= s.docWidth + SIDE_GAP + sideW;
+  const style = side ? { ...sheet.style, maxWidth: s.docWidth + SIDE_GAP + sideW, '--sidew': `${sideW}px` } as CSSProperties : sheet.style;
   return (
     <div className="page">
       <Trouble doc={doc} />
       <div ref={sheet.scroll} className="scroll" onMouseDown={sheet.press}>
-        <div className={sheet.className} style={sheet.style}>
+        <div className={`${sheet.className} ${side ? 'withside' : ''}`} style={style}>
           <Title key={doc.path} path={doc.path} />
-          <Gallery doc={doc.path} />
-          <div ref={sheet.host} />
+          <Gallery doc={doc.path} side={side} />
+          <div ref={sheet.host} className="texthost" />
         </div>
       </div>
     </div>
