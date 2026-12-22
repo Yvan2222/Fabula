@@ -96,14 +96,20 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-      # Метка v0.7.0 и т. п. выкладывает версию в Releases: установщик, подпись и latest.json, по которому программа узнаёт о ней.
+      # Новая версия выходит в Releases сама: когда в main приходит номер версии, которого там ещё нет
+      # (или отправлена метка v0.8.0 и т. п.). Туда кладутся установщик, подпись и latest.json для встроенного обновления.
+      # Сборку без подписи не выпускаем: встроенное обновление её не примет.
       - name: Выпуск
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $ver = $env:GITHUB_REF_NAME.TrimStart('v')
+          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tag = "v$ver"
+          $have = @(gh release list --limit 200 --json tagName --jq '.[].tagName')
+          if ($have -contains $tag) { Write-Host "Выпуск $tag уже есть"; exit 0 }
+          if (-not (Test-Path ready/latest.json)) { Write-Host 'Сборка без подписи: выпуск пропускаем'; exit 0 }
           node tests/notes.mjs $ver notes.md
-          $files = @('ready/Fabula-setup.exe', 'ready/Fabula-setup.exe.sig', 'ready/latest.json') | Where-Object { Test-Path $_ }
-          gh release create $env:GITHUB_REF_NAME @files --title "Фабула $ver" --notes-file notes.md
+          $files = @('ready/Fabula-setup.exe', 'ready/Fabula-setup.exe.sig', 'ready/latest.json')
+          gh release create $tag @files --target $env:GITHUB_SHA --title "Фабула $ver" --notes-file notes.md
