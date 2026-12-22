@@ -737,7 +737,7 @@
   "tour.again": "You can take the tour again: {keys}, the “Tour” button.",
   "tour.failed": "Couldn't open the sample project",
   "tour.welcome.title": "Welcome to Fabula",
-  "tour.welcome.text": "Here a series' story is built from nodes: each node is a folder with the script, references, lines and sound. I'll show you around in a couple of minutes. For that I'll open a sample project in “Documents / Фабула”; you can keep it or delete it later.",
+  "tour.welcome.text": "Here you see the whole script at once: text, story schemes, frames, lines, sound and world cards sit side by side. I'll show you around in a couple of minutes. For that I'll open a sample project in “Documents / Фабула”; you can keep it or delete it later.",
   "tour.tree.title": "Catalog",
   "tour.tree.text": "This is the project folder on disk, like in VS Code: references, script, lines, audio, storyboards, world and schemes. The numbers on the right show how much is inside.",
   "tour.tree.try": "Drag a file from Explorer straight onto a catalog folder.",
