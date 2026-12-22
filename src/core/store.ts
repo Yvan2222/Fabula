@@ -10,6 +10,7 @@ import { copyScheme, editNode, flushSchemes, forgetSchemes, isScheme, loadScheme
 import { setting, useSettings, type Section } from './settings';
 import { build, dirOf, follow, hasCatalogs, homeFor, isInside, kindOf, nameOf, topmost, type Tree } from './tree';
 import { cardAt, cardOf, flushCards, forgetCards, HOME as WORLD_HOME, isCardRecord, loadCards, movedCards, renameCard, WORLD } from './world';
+import { forgetLinks, planLinks } from './links';
 import { asError, type Entry, type Moved, type Project } from './types';
 
 export interface Tab { path: string; pinned: boolean }
@@ -95,6 +96,7 @@ async function pass() {
     if (get().project !== project) return;
     await loadLines(got.entries);
     if (get().project !== project) return;
+    planLinks(got.entries);
     const alive = (path: string) => path === CATALOG || path === WORLD || (there.get(path) ? isScheme(path) : there.has(path));
     set((s) => ({
       entries: got.entries, tree: build(visible(got.entries), ranks()), truncated: got.truncated,
@@ -127,6 +129,7 @@ async function enter(start: () => Promise<Project>): Promise<boolean> {
     forgetSchemes();
     forgetCards();
     forgetLines();
+    forgetLinks();
     stopSound();
     const saved = JSON.parse((await api.stateLoad().catch(() => null)) ?? '{}') as SavedState;
     await refresh();
@@ -182,6 +185,7 @@ export async function closeProject() {
   forgetSchemes();
   forgetCards();
   forgetLines();
+  forgetLinks();
   stopSound();
   set({ ...EMPTY });
 }
@@ -371,7 +375,8 @@ export async function rename(path: string, name: string): Promise<boolean> {
     return ok;
   }
   try {
-    await docs.flush(path);
+    // Ссылки на переименованное ядро перепишет во всех текстах, поэтому сохраняем все.
+    await docs.flush();
     await flushSchemes(path);
     await flushCards();
     await flushLines();
@@ -392,7 +397,8 @@ export async function move(paths: string[], dir: string) {
   try {
     await flushLines();
     await flushCards();
-    for (const p of list) { await docs.flush(p); await flushSchemes(p); }
+    await docs.flush();
+    for (const p of list) await flushSchemes(p);
     applyMoved(await api.move(list, dir));
     if (dir) toggle(dir, true);
     await refresh();

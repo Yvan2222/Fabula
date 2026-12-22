@@ -18,6 +18,8 @@ import { canShow, cardOf, HOME, sectionOf, useWorld, WORLD } from './core/world'
 import { Rail, Status } from './parts/Bars';
 import { CardFullLayer } from './parts/Card';
 import { CardTipLayer } from './parts/CardTip';
+import { NodeTipLayer } from './parts/Inline';
+import { InsertMenu } from './parts/InsertMenu';
 import { Editor } from './parts/Editor';
 import { Graph, graphAction } from './parts/Graph';
 import { LightLayer } from './parts/Media';
@@ -253,6 +255,8 @@ export function App() {
       <NewProjectLayer />
       <CardFullLayer />
       <CardTipLayer />
+      <NodeTipLayer />
+      <InsertMenu />
       <NewSchemeLayer />
       <NewCardLayer />
       <PinPickerLayer />

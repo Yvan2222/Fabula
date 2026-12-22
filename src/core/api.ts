@@ -2,7 +2,7 @@ import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import type { GNode, Layout, Scheme } from './graph';
 import type { Pins } from './pins';
 import type { Card, CardData } from './world';
-import type { Change, Copy, DataFile, Hit, Listing, Moved, Project, Source, TextDoc, Trashed } from './types';
+import type { Change, Copy, DataFile, Hit, Link, Listing, Moved, Project, Source, TextDoc, Trashed } from './types';
 
 export type DataKind = 'langs' | 'themes';
 
@@ -59,6 +59,7 @@ export const api = {
   cardModel: (card: string, source: string, mode: 'copy' | 'move', replace: boolean) => invoke<string>('card_model', { card, source, mode, replace }),
 
   search: (query: string) => invoke<Hit[]>('search_text', { query }),
+  links: () => invoke<Link[]>('link_all'),
 
   stateLoad: () => invoke<string | null>('state_load'),
   stateSave: (text: string) => invoke<void>('state_save', { text }),

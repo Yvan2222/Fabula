@@ -233,7 +233,8 @@ export async function editNode(path: string, id: string, title: string, note: st
     title = title.trim();
     if (title === n.name && note.trim() === n.note) { ok = true; set({ edit: null }); return; }
     const apply = async (from: string, name: string, text: string, folder?: string) => {
-      await docs.flush(from);
+      // Ссылки на ноду в любых текстах ядро перепишет само, поэтому сохраняем все тексты, а не только этот.
+      await docs.flush();
       let { path: to } = await api.nodeEdit(from, name, text);
       // При отмене папка должна получить точно прежнее имя, даже «Спор (2)»: на него опираются прошлые шаги.
       if (folder && nameOf(to) !== folder) to = (await api.nodeMove(to, dirOf(to), folder)).to;
@@ -323,7 +324,8 @@ export function rehang(path: string, id: string, to: Spot): Promise<void> {
     const dir = parent ? m.items.get(parent)!.path : s.path;
     const [oldDir, oldName] = [dirOf(n.path), nameOf(n.path)];
     const go = async (from: string, where: string, name: string | null): Promise<Moved> => {
-      await docs.flush(from);
+      // Ссылки на ноду в любых текстах ядро перепишет само, поэтому сохраняем все тексты, а не только этот.
+      await docs.flush();
       const moved = await api.nodeMove(from, where, name);
       applyMoved([moved]);
       return moved;

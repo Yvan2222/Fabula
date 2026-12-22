@@ -2,15 +2,16 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { syntaxTree } from '@codemirror/language';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
-import { Compartment, EditorSelection, EditorState, StateEffect, type Extension, type Range } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, keymap, placeholder, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { docs, fromDisk } from '../core/docs';
 import { tr, type Key } from '../core/i18n';
 import { setting } from '../core/settings';
 import { extOf } from '../core/tree';
+import { insertMenu } from './insert';
+import { frames, relook, wikiInline } from './wiki';
 
-/** Просьба перерисовать текст: сменились настройки вида. */
-export const relook = StateEffect.define<null>();
+export { relook } from './wiki';
 
 class Rule extends WidgetType {
   override eq() { return true; }
@@ -72,10 +73,14 @@ function decorate(view: EditorView): DecorationSet {
       p = l.to + 1;
     }
   };
+  // Ссылки `[[…]]` рисует wiki.ts; разбор Markdown видит в них свои ссылки и картинки, их пропускаем.
+  const wiki = wikiInline(view, out, touched);
+  const inWiki = (a: number, b: number) => wiki.some(([f, t]) => a >= f && b <= t);
   for (const { from, to } of view.visibleRanges) {
     syntaxTree(state).iterate({
       from, to,
       enter: (n) => {
+        if ((n.name === 'Link' || n.name === 'Image' || n.name === 'LinkMark' || n.name === 'URL') && inWiki(n.from, n.to)) return false;
         const head = /^(?:ATX|Setext)Heading(\d)$/.exec(n.name);
         if (head) return void lines(n.from, n.from, LINE[`md-h${Math.min(4, Number(head[1]))}`]!);
         const look = MARK[n.name];
@@ -189,7 +194,7 @@ export function makeState(text: string, path: string): EditorState {
       EditorView.lineWrapping,
       EditorState.allowMultipleSelections.of(true),
       EditorState.tabSize.of(2),
-      md ? [markdown({ base: markdownLanguage }), live] : [],
+      md ? [markdown({ base: markdownLanguage }), live, frames, insertMenu] : [],
       words.of(phrases()),
       EditorView.contentAttributes.of(() => ({ spellcheck: setting().spell ? 'true' : 'false', autocorrect: 'off' })),
       EditorView.updateListener.of((u) => {

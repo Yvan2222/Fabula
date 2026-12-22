@@ -57,3 +57,14 @@ export function Icon({ name, size = 16, color, width = 1.8, turn }: { name: Icon
     </svg>
   );
 }
+
+/** Тот же значок без React: для вставок в текст, которые рисует редактор. */
+export function iconEl(name: IconName, size = 14, width = 1.8): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  for (const [k, v] of Object.entries({ width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': width, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, String(v));
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', PATHS[name]);
+  svg.append(path);
+  return svg;
+}

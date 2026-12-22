@@ -5,6 +5,7 @@ mod commands;
 mod error;
 mod files;
 mod graph;
+mod links;
 mod models;
 mod paths;
 mod pins;
@@ -60,6 +61,7 @@ pub fn run() {
             commands::copy_read,
             commands::copy_restore,
             commands::search_text,
+            commands::link_all,
             commands::scheme_all,
             commands::scheme_create,
             commands::scheme_copy,

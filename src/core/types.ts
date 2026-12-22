@@ -8,6 +8,8 @@ export interface Trashed { id: string; path: string; dir: boolean; time: number 
 export interface Copy { id: string; files: number; size: number }
 export interface Change { path: string; state: 'changed' | 'deleted' }
 export interface Hit { path: string; line: number; before: string; hit: string; after: string }
+/** Ссылка `[[…]]` в файле `file`, строка с единицы. */
+export interface Link { file: string; line: number; target: string; embed: boolean }
 export interface DataFile { name: string; text: string }
 export interface AppError { code: string; detail: string }
 

@@ -19,7 +19,7 @@ const WORDS: Record<Section, Key[]> = {
   anim: ['anim.on', 'anim.open', 'anim.speed', 'anim.amb', 'anim.flow', 'anim.sys'],
   lang: ['lang.fallback', 'lang.file'],
   keys: ACTIONS.map((a) => `action.${a}` as Key),
-  doc: ['doc.size', 'doc.width', 'doc.font', 'doc.spell', 'doc.marks'],
+  doc: ['doc.size', 'doc.width', 'doc.font', 'doc.frames', 'doc.spell', 'doc.marks'],
   graph: ['graphset.grid', 'graphset.snap', 'graphset.lines', 'graphset.carry', 'graphset.dbl', 'graphset.counts', 'graphset.peek', 'graphset.peekDelay', 'graphset.peekPlay'],
   cards: ['cardset.views', 'cardset.char', 'cardset.item', 'cardset.magic', 'cardset.place', 'cardset.other', 'cardset.tip', 'cardset.aspects'],
   models: ['modelset.format', 'modelset.mats', 'modelset.pixels', 'modelset.light', 'modelset.up', 'modelset.spin', 'modelset.play', 'modelset.obj', 'modelset.bbmodel'],
@@ -71,6 +71,7 @@ export function SettingsScreen({ section }: { section: Section }) {
           <Range name={t('doc.size')} value={s.docSize} range={RANGES.docSize} unit=" px" set={(docSize) => set({ docSize })} />
           <Range name={t('doc.width')} value={s.docWidth} range={RANGES.docWidth} unit=" px" set={(docWidth) => set({ docWidth })} />
           <Choice name={t('doc.font')} value={s.docFont} list={opts('docFont')} set={(docFont) => set({ docFont })} />
+          <Choice name={t('doc.frames')} hint={t('doc.framesHint')} value={s.frameView} list={opts('frameView')} set={(frameView) => set({ frameView })} />
           <Switch name={t('doc.spell')} hint={t('doc.spellHint')} on={s.spell} set={(spell) => set({ spell })} />
           <Switch name={t('doc.marks')} hint={t('doc.marksHint')} on={s.marks} set={(marks) => set({ marks })} />
         </section>}

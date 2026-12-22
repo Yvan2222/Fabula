@@ -161,7 +161,8 @@ export const patchCard = (path: string, patch: Partial<CardData>, tag?: string) 
 
 async function retitle(path: string, name: string): Promise<string> {
   await flushCards();
-  await docs.flush(path);
+  // Ссылки на карточку в текстах ядро перепишет само: тексты должны быть сохранены.
+  await docs.flush();
   const { path: to } = await api.cardRename(path, name);
   if (to !== path) applyMoved([{ from: path, to }]);
   await refresh();

@@ -31,7 +31,9 @@ function useBegin(dir: string): string | null {
 
 /** Мини-обзор ноды: слева раскадровка и до четырёх референсов, справа начало сценария. */
 export function Peek({ node, things, spot, room, pinned, twig, role, open, enter, leave }: {
-  node: NodeItem; things: Shelf; spot: Box; room: { w: number; h: number }; pinned: boolean; twig: () => void; role: { name: string; run: () => void } | null; open: () => void; enter: () => void; leave: () => void;
+  node: Pick<NodeItem, 'path' | 'name' | 'note' | 'pins'>; things: Shelf; spot: Box; room: { w: number; h: number }; pinned: boolean;
+  /** Ответвить от ноды можно только на схеме: из текста кнопки нет. */
+  twig?: () => void; role: { name: string; run: () => void } | null; open: () => void; enter: () => void; leave: () => void;
 }) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
@@ -83,7 +85,7 @@ export function Peek({ node, things, spot, room, pinned, twig, role, open, enter
         {cast.length > 0 && <div className="peekcast" aria-label={t('node.cards')}>{cast.map((c) => <CardLink key={c.path} card={c} />)}</div>}
         <div className="dv" />
         <div className="peekbar">
-          <button type="button" className="btn small" onClick={twig}>{t('graph.twig')}</button>
+          {twig && <button type="button" className="btn small" onClick={twig}>{t('graph.twig')}</button>}
           {role && <button type="button" className="btn small" onClick={role.run}>{role.name}</button>}
           <button type="button" className="btn small main" onClick={open}>{t('node.openFolder')}</button>
         </div>

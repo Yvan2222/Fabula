@@ -3,7 +3,7 @@
 
 use crate::error::{AppError, Result};
 use crate::files::{Import, Moved, TextDoc};
-use crate::{appdata, backup, cards, files, graph, models, paths, pins, project, search, trash, watch};
+use crate::{appdata, backup, cards, files, graph, links, models, paths, pins, project, search, trash, watch};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -102,6 +102,7 @@ fn follow(root: &Path, moved: &[Moved]) {
     graph::follow(root, moved);
     if moved.iter().any(|m| m.from != m.to) {
         cards::follow(root, moved);
+        links::follow(root, moved);
     }
 }
 
@@ -240,6 +241,12 @@ pub fn copy_restore(open: State<'_, Open>, id: String, only: Option<Vec<String>>
 #[tauri::command(async)]
 pub fn search_text(open: State<'_, Open>, query: String) -> Result<Vec<search::Hit>> {
     search::text(&open.root()?, &query, 60)
+}
+
+/// Все ссылки `[[…]]` в текстах проекта: из них окно узнаёт, где упомянуты ноды и карточки.
+#[tauri::command(async)]
+pub fn link_all(open: State<'_, Open>) -> Result<Vec<links::Link>> {
+    links::all(&open.root()?)
 }
 
 #[tauri::command(async)]

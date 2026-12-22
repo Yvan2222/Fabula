@@ -11,7 +11,7 @@ import { Frame } from '../ui/kit';
 import { Thumb } from './Media';
 import { ModelThumb } from './Model';
 
-const SIGN: Record<string, IconName> = { portrait: 'person', tooltip: 'gem', circle: 'rune', panorama: 'land' };
+export const SIGN: Record<string, IconName> = { portrait: 'person', tooltip: 'gem', circle: 'rune', panorama: 'land' };
 export const fx = (colour: string) => ({ '--fx': colour }) as CSSProperties;
 export const useColour = (card: Card) => colourOf(card, useSettings((z) => z.s.aspects));
 
@@ -42,6 +42,9 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 const soon = (wait: number, now: Tip | null) => { clearTimeout(timer); timer = setTimeout(() => useTip.setState({ now }), wait); };
 const hold = () => clearTimeout(timer);
 export const closeTip = () => { clearTimeout(timer); useTip.setState({ now: null }); };
+/** Подсказка карточки для ссылки в тексте: та же, что у кнопок-ссылок. */
+export const tipCard = (path: string, el: HTMLElement, wait = useTip.getState().now ? 90 : setting().peekDelay) => { if (setting().cardTip) soon(wait, { path, box: el.getBoundingClientRect() }); };
+export const untipCard = () => soon(200, null);
 
 /** Ссылка на карточку. Наведение показывает её лицо и свойства, щелчок открывает. */
 export function CardLink({ card, children, className = 'cardlink' }: { card: Card; children?: ReactNode; className?: string }) {

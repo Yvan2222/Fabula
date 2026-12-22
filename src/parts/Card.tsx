@@ -4,7 +4,8 @@ import { api } from '../core/api';
 import { docs, type Doc } from '../core/docs';
 import { useT, type Key } from '../core/i18n';
 import { bringTo, spotOf, type Spot } from '../core/node';
-import { shelf } from '../core/pins';
+import { CARD_TEXT, shelf } from '../core/pins';
+import { useMentions } from '../core/links';
 import { openScript } from '../core/schemes';
 import { schemeName, seriesOf } from '../core/graph';
 import { useSetting, useSettings, VIEWS, type ViewId } from '../core/settings';
@@ -21,6 +22,7 @@ import { openLight, Thumb } from './Media';
 import { ModelView } from './Model';
 import { Boards, Grow, Refs, showMenu, Sounds, useSort } from './Node';
 import { Plain } from './Plain';
+import { Mentions } from './Inline';
 
 const MODELS = ['obj', 'glb', 'gltf', 'fbx', 'bbmodel'];
 
@@ -163,10 +165,13 @@ function Scenes({ card }: { card: Card }) {
   useSchemes((s) => s.all);
   const list = scenesOf(card.path);
   const many = new Set(list.map((x) => x.place.scheme)).size > 1;
+  const told = useMentions(card.path, `${card.path}/${CARD_TEXT}`).length > 0;
   return (
     <section className="part" aria-label={t('card.used')}>
       <header><h2 className="hd">{t('card.used')}</h2></header>
-      {list.length ? <div className="scenes">{list.map(({ place, path }) => <button key={path} type="button" className="chip" title={`${seriesOf(place.scheme)}, ${schemeName(place.scheme)}`} onClick={() => { closeFull(); openScript(path); }}>{place.num}. {place.name}{many && <small>{seriesOf(place.scheme)}, {schemeName(place.scheme)}</small>}</button>)}</div> : <p className="partnote">{t('card.unused')}</p>}
+      {list.length > 0 && <div className="scenes">{list.map(({ place, path }) => <button key={path} type="button" className="chip" title={`${seriesOf(place.scheme)}, ${schemeName(place.scheme)}`} onClick={() => { closeFull(); openScript(path); }}>{place.num}. {place.name}{many && <small>{seriesOf(place.scheme)}, {schemeName(place.scheme)}</small>}</button>)}</div>}
+      <Mentions path={card.path} own={`${card.path}/${CARD_TEXT}`} />
+      {!list.length && !told && <p className="partnote">{t('card.unused')}</p>}
     </section>
   );
 }

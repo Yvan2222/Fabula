@@ -310,6 +310,27 @@ try {
   await sleep(600);
   await shot('14-tip');
 
+  // Планирование: ссылки на ноду и карточку, звук прямо из строки, кадр крупно и меню «@».
+  writeFileSync(plan, `${readFileSync(plan, 'utf8')}\r\n\r\n[[Спор чародеев]] и [[Рыцарь]]. ![[Шаги.wav]]\r\n![[Погоня.webm]]\r\n`);
+  await sleep(800);
+  await js(`${row} r.click()`, 'Сценарий/Серия 1, план.md');
+  await until('ссылки в тексте', () => js('return !!document.querySelector(".cm-chip.k-node") && !!document.querySelector(".cm-chip.k-card") && !!document.querySelector(".soundchip")'));
+  await until('кадр крупно', () => js('return !!document.querySelector(".cm-big .player video")'));
+  await js('document.querySelector(".soundchip").click()');
+  await until('звук играет из строки', () => js('return !!document.querySelector(".soundchip.on")'));
+  await shot('15-plan');
+  await js('document.querySelector(".soundchip").click()');
+  await js('document.querySelector(".cm-content").focus()');
+  await press('End', 'End', 35, true);
+  await press('Enter', 'Enter', 13);
+  await type('@');
+  await type('спор');
+  await until('меню «@»', () => js('return document.querySelector(".insertmenu .menurow[aria-selected=true] .name")?.textContent==="Спор чародеев"'));
+  await shot('16-menu');
+  await press('Enter', 'Enter', 13);
+  await until('ссылка вставлена', () => readFileSync(plan, 'utf8').trimEnd().endsWith('[[Спор чародеев]]'));
+  console.log('  ok ссылки, звук из строки и меню «@»');
+
   const errors = await js('return __err');
   if (errors.length) throw new Error(`ошибки в окне: ${errors.join('; ')}`);
   // Закрытие как крестиком: последняя правка должна попасть в файл.

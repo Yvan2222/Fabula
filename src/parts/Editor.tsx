@@ -49,7 +49,14 @@ export function useSheet(doc: Doc, focus = true) {
   useEffect(() => {
     docs.view?.dispatch({ effects: relook.of(null) });
     docs.view?.requestMeasure();
-  }, [s.docSize, s.docWidth, s.docFont, s.spell, s.marks]);
+  }, [s.docSize, s.docWidth, s.docFont, s.spell, s.marks, s.frameView, s.aspects, s.lang]);
+
+  // Ссылки в тексте ведут на файлы, ноды и карточки: если что-то из них появилось, пропало или
+  // переименовано, вставки нужно найти заново.
+  const entries = useApp((z) => z.entries);
+  const places = useSchemes((z) => z.places);
+  const cards = useWorld((z) => z.all);
+  useEffect(() => { docs.view?.dispatch({ effects: relook.of(null) }); }, [entries, places, cards]);
 
   const changed = useDocs((z) => z.info[doc.path]?.dirty);
   useEffect(() => { if (changed) pin(doc.path); }, [changed, doc]);

@@ -19,6 +19,7 @@ import { CardLink } from './CardTip';
 import { useSheet } from './Editor';
 import { Title, Trouble } from './DocParts';
 import { BoardPlayer, openLight, Thumb, useUrl } from './Media';
+import { Mentions } from './Inline';
 
 const TINT: Record<Slot, string> = { refs: 'var(--ref)', boards: 'var(--brd)', lines: 'var(--say)', sounds: 'var(--aud)', cards: 'var(--world)' };
 type FileSlot = Exclude<Slot, 'lines' | 'cards'>;
@@ -374,6 +375,7 @@ export function NodePage({ doc, place, node }: { doc: Doc; place: Place; node: G
           {kids.map((k) => <button key={k.id} type="button" className="chip" onClick={() => openScript(k.path)}>{k.num}. {k.name}</button>)}
           <button type="button" className="btn small" onClick={() => { showNode(place); startNode(place.scheme, place.id); }}>{t('graph.twig')}</button>
           <Cast at={at} pins={node.pins.cards} />
+          <Mentions path={path} own={doc.path} />
         </div>
       </header>
       <div className={`nodegrid ${sides ? '' : 'alone'}`}>
