@@ -360,13 +360,13 @@ try {
   console.log('  ok подсказки по F1');
 
   // Обучение из подсказок: учебный проект в «Документах», шаги стрелкой, в конце возврат в свой проект.
-  const card = 'const c=document.querySelector(".tourcard");';
-  const titled = (title) => js(`${card} return c?.querySelector("h2")?.textContent===arguments[0] && c.getAttribute("aria-busy")==="false"`, title);
+  const tourCard = 'const c=document.querySelector(".tourcard");';
+  const titled = (title) => js(`${tourCard} return c?.querySelector("h2")?.textContent===arguments[0] && c.getAttribute("aria-busy")==="false"`, title);
   await press('F1', 'F1', 112);
   await until('кнопка «Обучение»', () => js('return [...document.querySelectorAll(".modal .btn")].some((b)=>b.textContent==="Обучение")'));
   await js('[...document.querySelectorAll(".modal .btn")].find((b)=>b.textContent==="Обучение").click()');
   await until('приветствие', () => titled('Добро пожаловать в Фабулу'));
-  await js(`${card} c.querySelector(".btn.main").click()`);
+  await js(`${tourCard} c.querySelector(".btn.main").click()`);
   await until('учебный проект', () => titled('Каталог'), 60_000);
   const sample = join(homedir(), 'Documents', 'Фабула', 'Учебный проект');
   for (const need of [['Раскадровки', 'Удар посохом', 'кадр 12.png'], ['Мир', 'Предметы', 'Посох манодрева', 'посох.obj'], ['Сценарий', 'Серия 1, план.md']]) {
@@ -379,7 +379,7 @@ try {
     if (title === 'Круговое меню') await shot('21-tour-wheel');
   }
   await shot('22-tour-done');
-  await js(`${card} c.querySelector(".btn.main").click()`);
+  await js(`${tourCard} c.querySelector(".btn.main").click()`);
   await until('свой проект снова открыт', () => js('return !document.querySelector(".tour") && (document.querySelector(".sidehead")?.textContent ?? "").includes("Мой сериал")'));
   await until('план на месте', () => js(`${row} return !!r`, 'Сценарий/Серия 1, план.md'));
   console.log('  ok обучение из подсказок и возврат в свой проект');
