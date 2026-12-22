@@ -37,6 +37,7 @@
     }
   },
   "bundle": {
+    "copyright": "© 2026 Leonid (Yvan2222). GNU GPL 3.0",
     "active": true,
     "targets": ["nsis"],
     "category": "Productivity",

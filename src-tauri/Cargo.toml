@@ -2,6 +2,8 @@
 name = "fabula"
 version = "0.8.0"
 description = "Фабула: визуальная работа над сценарием"
+license = "GPL-3.0-only"
+repository = "https://github.com/Yvan2222/Fabula"
 edition = "2021"
 rust-version = "1.85"
 
