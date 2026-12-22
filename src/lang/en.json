@@ -251,8 +251,8 @@
   "lang.fallbackHint": "When a line is missing in the translation file",
   "lang.file": "What the file looks like",
   "lang.fileAbout": "The line name is on the left, your text is on the right. The program replaces words in braces, such as {name}, so keep them. The file lives in the “Языки” folder next to the program.",
-  "keys.about": "Click a shortcut and press a new one. Backspace clears it, Esc keeps the old one.",
-  "keys.press": "Press keys",
+  "keys.about": "Click a shortcut and press a new one: keys or a mouse button, middle or side. Backspace clears it, Esc keeps the old one.",
+  "keys.press": "Press keys or a mouse button",
   "keys.taken": "Already used",
   "keys.needCtrl": "Needs Ctrl, Alt or F1–F12",
   "keys.change": "{name}, now {keys}",
@@ -664,5 +664,9 @@
   "gallery.hide": "Hide frames",
   "rec.record": "Record a note",
   "rec.hint": "A rough voice take or a note for the scene. Recorded from the microphone into “Аудио/Заметки”.",
-  "rec.short": "Record"
+  "rec.short": "Record",
+  "key.Mouse3": "Mouse: middle",
+  "key.Mouse4": "Mouse: back",
+  "key.Mouse5": "Mouse: forward",
+  "keys.needMod": "Middle button needs Ctrl, Alt or Shift: it pans the scheme"
 }

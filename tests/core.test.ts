@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { KEYS, readLang, template, translator, useLang } from '../src/core/i18n';
-import { actionFor, allowed, clashes, comboOf, DEFAULT_KEYS } from '../src/core/keys';
+import { actionFor, allowed, clashes, comboOf, DEFAULT_KEYS, mouseComboOf } from '../src/core/keys';
 import { contrast, derive, PALETTES, parsePalette } from '../src/core/look';
 import { DEFAULTS, paletteOf, readSettings } from '../src/core/settings';
 import { build, catalogOf, dirOf, extOf, follow, hasCatalogs, homeFor, kindOf, match, rows, stemOf, topmost } from '../src/core/tree';
@@ -50,6 +50,17 @@ describe('клавиши', () => {
     expect(['A', 'Shift+A', 'Space', 'F12x'].map((c) => allowed(c))).toEqual([false, false, false, false]);
     expect([allowed('N', 'moment'), allowed('N', 'save'), allowed('Space', 'moment')]).toEqual([true, false, false]);
     expect(['Ctrl+A', 'Alt+Space', 'F2', 'Shift+F5'].map((c) => allowed(c))).toEqual([true, true, true, true]);
+  });
+  it('кнопки мыши: средняя и боковые', () => {
+    const btn = (button: number, m: Partial<Record<'ctrlKey' | 'altKey' | 'shiftKey', boolean>> = {}) => ({ button, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...m });
+    expect([1, 3, 4].map((b) => mouseComboOf(btn(b)))).toEqual(['Mouse3', 'Mouse4', 'Mouse5']);
+    expect(mouseComboOf(btn(4, { ctrlKey: true, shiftKey: true }))).toBe('Ctrl+Shift+Mouse5');
+    // Левая и правая кнопки нужны для работы, их не занимаем.
+    expect([mouseComboOf(btn(0)), mouseComboOf(btn(2, { ctrlKey: true }))]).toEqual([null, null]);
+    // Боковые годятся сами по себе, средней нужен модификатор: ею двигают схему и закрывают вкладки.
+    expect(['Mouse4', 'Mouse5', 'Alt+Mouse4'].map((c) => allowed(c, 'insert'))).toEqual([true, true, true]);
+    expect(['Mouse3', 'Ctrl+Mouse3', 'Shift+Mouse3'].map((c) => allowed(c, 'insert'))).toEqual([false, true, true]);
+    expect(actionFor({ ...DEFAULT_KEYS, insert: 'Mouse4' }, 'Mouse4')).toBe('insert');
   });
 });
 

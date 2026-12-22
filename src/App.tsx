@@ -7,7 +7,7 @@ import { api } from './core/api';
 import { docs } from './core/docs';
 import { useLang, useT } from './core/i18n';
 import { CATALOG } from './core/graph';
-import { actionFor, comboOf, isBrowserKey, onGraph, type Action } from './core/keys';
+import { actionFor, comboOf, isBrowserKey, mouseComboOf, onGraph, type Action } from './core/keys';
 import { derive, lum } from './core/look';
 import { bringTo, pastePicture, spotNow, spotOf, stepAt } from './core/node';
 import { isScheme, placeOf, useSchemes } from './core/schemes';
@@ -85,19 +85,20 @@ function act(a: Action) {
 
 function useKeyboard() {
   useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement | null)?.closest?.('[data-recording]')) return;
-      const combo = comboOf(e);
+    // Одно правило для клавиш и кнопок мыши: сочетание → действие, с теми же запретами.
+    const fire = (e: KeyboardEvent | MouseEvent, combo: string | null, typed: boolean) => {
+      // В настройках сейчас записывают новое сочетание: оно не должно сработать как действие.
+      if (document.querySelector('[data-recording]')) return;
       if (!combo) return;
       const a = actionFor(setting().keys, combo);
       if (!a) {
         if (isBrowserKey(combo)) e.preventDefault();
         return;
       }
-      // Клавиши схемы молчат там, где печатают: в тексте это обычные буквы и обычная отмена.
+      // Клавиши схемы молчат там, где печатают: в тексте это обычные буквы и обычная отмена. Кнопки мыши ничего не печатают.
       const at = useApp.getState().active ?? '';
       const there = isScheme(at) || ((a === 'undo' || a === 'redo') && !!(placeOf(at) || cardOf(at)));
-      if (onGraph(a) && (!there || (e.target as HTMLElement | null)?.closest?.('input:not([type=checkbox],[type=color],[type=range]),textarea,.cm-content,.tree'))) return;
+      if (onGraph(a) && (!there || (typed && (e.target as HTMLElement | null)?.closest?.('input:not([type=checkbox],[type=color],[type=range]),textarea,.cm-content,.tree')))) return;
       const { ask, menu, section, palette } = useApp.getState();
       const busy = ask || menu || document.querySelector('.modal:not(.find), .light, .cardfull');
       e.preventDefault();
@@ -107,6 +108,10 @@ function useKeyboard() {
       e.stopPropagation();
       act(a);
     };
+    const down = (e: KeyboardEvent) => fire(e, comboOf(e), true);
+    const press = (e: MouseEvent) => fire(e, mouseComboOf(e), false);
+    // Боковые кнопки мыши в окне браузера листают историю. Здесь это ничего не даёт и только сбивает, поэтому глушим всегда.
+    const side = (e: MouseEvent) => { if (e.button === 3 || e.button === 4) e.preventDefault(); };
     const menu = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('input,textarea,.cm-content,pre')) e.preventDefault(); };
     // Картинка из буфера обмена становится референсом открытой ноды или карточки.
     const paste = (e: ClipboardEvent) => {
@@ -117,9 +122,15 @@ function useKeyboard() {
       void pastePicture(now, file);
     };
     addEventListener('keydown', down, true);
+    addEventListener('mousedown', press, true);
+    addEventListener('mouseup', side, true);
+    addEventListener('auxclick', side, true);
     addEventListener('contextmenu', menu);
     addEventListener('paste', paste, true);
-    return () => { removeEventListener('paste', paste, true); removeEventListener('keydown', down, true); removeEventListener('contextmenu', menu); };
+    return () => {
+      removeEventListener('paste', paste, true); removeEventListener('keydown', down, true); removeEventListener('contextmenu', menu);
+      removeEventListener('mousedown', press, true); removeEventListener('mouseup', side, true); removeEventListener('auxclick', side, true);
+    };
   }, []);
 }
 

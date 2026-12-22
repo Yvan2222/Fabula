@@ -3,7 +3,7 @@ import { setVolume } from '../core/player';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../core/api';
 import { KEYS, template, tr, useLang, useT, type Key } from '../core/i18n';
-import { ACTIONS, allowed, clashes, comboOf, type Action } from '../core/keys';
+import { ACTIONS, allowed, clashes, comboOf, isMouse, mouseComboOf, type Action } from '../core/keys';
 import { COLOURS, contrast, derive, PALETTES, type Palette, type PaletteId } from '../core/look';
 import { CHOICES, paletteOf, RANGES, useSettings, useThemes, VIEWS, type Aspect, type Section, type Settings as All } from '../core/settings';
 import { fail, prompt, toast, useApp } from '../core/store';
@@ -344,8 +344,11 @@ function Languages({ s, set }: { s: All; set: Patch }) {
 /** Имена клавиш на языке программы. */
 export const comboText = (combo: string) => {
   const t = tr();
-  const names: Record<string, Key> = { Space: 'key.Space', ArrowLeft: 'key.ArrowLeft', ArrowRight: 'key.ArrowRight', ArrowUp: 'key.ArrowUp', ArrowDown: 'key.ArrowDown', Delete: 'key.Delete' };
-  const last = /(?:^|\+)(Space|Arrow\w+|Delete)$/.exec(combo)?.[1];
+  const names: Record<string, Key> = {
+    Space: 'key.Space', ArrowLeft: 'key.ArrowLeft', ArrowRight: 'key.ArrowRight', ArrowUp: 'key.ArrowUp', ArrowDown: 'key.ArrowDown', Delete: 'key.Delete',
+    Mouse3: 'key.Mouse3', Mouse4: 'key.Mouse4', Mouse5: 'key.Mouse5',
+  };
+  const last = /(?:^|\+)(Space|Arrow\w+|Delete|Mouse[345])$/.exec(combo)?.[1];
   return last ? combo.slice(0, -last.length) + t(names[last]!) : combo;
 };
 
@@ -353,14 +356,37 @@ function KeyList({ s, set }: { s: All; set: Patch }) {
   const t = useT();
   const [rec, setRec] = useState<Action | null>(null);
   const [bad, setBad] = useState<Action | null>(null);
+  const [badMouse, setBadMouse] = useState(false);
   const put = (a: Action, combo: string) => set({ keys: { ...s.keys, [a]: combo } });
+  const take = (a: Action, combo: string | null) => {
+    if (!combo) return;
+    if (!allowed(combo, a)) { setBadMouse(isMouse(combo)); return setBad(a); }
+    put(a, combo);
+    setBad(null);
+    setRec(null);
+  };
+  const took = useRef(take);
+  took.current = take;
+  // Средняя и боковые кнопки мыши записываются, где бы ни стоял курсор: подсказка об ошибке сдвигает кнопку из-под него.
+  useEffect(() => {
+    if (!rec) return;
+    const press = (e: MouseEvent) => {
+      const combo = mouseComboOf(e);
+      if (!combo) return;
+      e.preventDefault();
+      e.stopPropagation();
+      took.current(rec, combo);
+    };
+    addEventListener('mousedown', press, true);
+    return () => { removeEventListener('mousedown', press, true); };
+  }, [rec]);
   return (
     <section>
       <p className="mu">{t('keys.about')}</p>
       {ACTIONS.map((a) => (
         <div key={a} className="setrow">
           <div className="settext">{t(`action.${a}`)}</div>
-          <span className="bad">{bad === a ? t('keys.needCtrl') : rec !== a && clashes(s.keys, a) ? t('keys.taken') : ''}</span>
+          <span className="bad">{bad === a ? t(badMouse ? 'keys.needMod' : 'keys.needCtrl') : rec !== a && clashes(s.keys, a) ? t('keys.taken') : ''}</span>
           <button
             type="button" data-recording={rec === a || undefined} className="combo" aria-label={t('keys.change', { name: t(`action.${a}`), keys: comboText(s.keys[a]) })} onClick={() => { setRec(a); setBad(null); }} onBlur={() => setRec((r) => (r === a ? null : r))}
             onKeyDown={(e) => {
@@ -369,13 +395,9 @@ function KeyList({ s, set }: { s: All; set: Patch }) {
               e.stopPropagation();
               if (e.key === 'Escape') return setRec(null);
               if (e.key === 'Backspace') { put(a, ''); return setRec(null); }
-              const combo = comboOf(e.nativeEvent);
-              if (!combo) return;
-              if (!allowed(combo, a)) return setBad(a);
-              put(a, combo);
-              setBad(null);
-              setRec(null);
+              take(a, comboOf(e.nativeEvent));
             }}
+
           >{rec === a ? t('keys.press') : comboText(s.keys[a]) || <Icon name="close" size={12} />}</button>
         </div>
       ))}
