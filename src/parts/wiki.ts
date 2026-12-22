@@ -1,9 +1,9 @@
-import { StateEffect, StateField, type EditorState, type Range } from '@codemirror/state';
-import { Decoration, EditorView, showPanel, WidgetType, type DecorationSet, type Panel } from '@codemirror/view';
+import { StateEffect, type Range } from '@codemirror/state';
+import { Decoration, EditorView, WidgetType } from '@codemirror/view';
 import { createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { fileUrl } from '../core/api';
-import { tr, type Key } from '../core/i18n';
+import { tr } from '../core/i18n';
 import { isPicture, kindOfTarget, labelOf, parseLinks, targetsOf, viewOfExtra, viewWord, type FrameView, type LinkAt, type LinkKind } from '../core/links';
 import { indexOf } from '../core/pins';
 import { playSound } from '../core/player';
@@ -13,7 +13,10 @@ import { openFile, reveal, useApp, type MenuItem } from '../core/store';
 import { cardAt, colourOf, openCard, viewOf as cardView } from '../core/world';
 import { iconEl, type IconName } from '../ui/Icon';
 import { SIGN, tipCard, untipCard } from './CardTip';
-import { InlineBig, InlineMini, InlineSound, nodeTip, untipNode } from './Inline';
+import { docs } from '../core/docs';
+import { kindOf } from '../core/tree';
+import { showFrame, useGallery, type FrameAt } from './Frames';
+import { InlineMini, InlineSound, nodeTip, untipNode } from './Inline';
 import { openLight } from './Media';
 
 /*
@@ -24,8 +27,6 @@ import { openLight } from './Media';
 
 /** Просьба перерисовать текст: сменились настройки вида или файлы проекта. */
 export const relook = StateEffect.define<null>();
-/** «Все кадры»: один вид для всех кадров текста или `null`, чтобы каждый был таким, как задан. */
-export const setFramesAll = StateEffect.define<FrameView | null>();
 
 interface Seen { at: LinkAt; path: string | null; kind: LinkKind | null }
 function see(at: LinkAt): Seen {
@@ -34,7 +35,8 @@ function see(at: LinkAt): Seen {
   return { at, path, kind: path ? kindOfTarget(path, t.dirs) : null };
 }
 const pictured = (s: Seen) => s.at.embed && s.kind !== null && isPicture(s.kind);
-const frameView = (s: Seen, all: FrameView | null): FrameView => all ?? viewOfExtra(s.at.extra) ?? setting().frameView;
+/** Кадр в строке — значок или мини-картинка. Крупно он показывается в плеере над текстом. */
+const frameView = (s: Seen): 'mini' | 'hidden' => ((viewOfExtra(s.at.extra) ?? setting().frameView) === 'mini' ? 'mini' : 'hidden');
 const urlOf = (path: string) => {
   const { project, entries } = useApp.getState();
   return project ? fileUrl(project.path, path, indexOf(entries).at.get(path)?.time) : '';
@@ -55,7 +57,7 @@ function open(s: Seen, view: EditorView) {
   if (kind === 'node') openScript(path);
   else if (kind === 'card') openCard(path);
   else if (kind === 'sound') playSound(path, urlOf(path));
-  else if (isPicture(kind)) openLight([{ path }], 0);
+  else if (isPicture(kind)) { if (!showFrame(docs.current?.path ?? '', s.at.from)) openLight([{ path }], 0); }
   else if (kind === 'folder') { reveal(path); useApp.setState({ picked: [path] }); }
   else openFile(path, { pin: true });
 }
@@ -84,8 +86,8 @@ function menu(e: MouseEvent, s: Seen, view: EditorView, at: () => LinkAt | null)
   const items: MenuItem[] = [];
   if (s.path) items.push({ name: t(s.kind === 'sound' ? 'node.play' : 'link.open'), run: () => open(s, view) }, { name: t('link.reveal'), run: () => { reveal(s.path!); useApp.setState({ picked: [s.path!] }); } });
   if (pictured(s)) {
-    const now = viewOfExtra(s.at.extra) ?? setting().frameView;
-    (['big', 'mini', 'hidden'] as const).forEach((v, i) => items.push({ name: `${v === now ? '✓ ' : ''}${t(`opt.frameView.${v}`)}`, line: i === 0, run: () => { const l = at(); if (l) setView(view, l, v); } }));
+    const now = frameView(s);
+    (['hidden', 'mini'] as const).forEach((v, i) => items.push({ name: `${v === now ? '✓ ' : ''}${t(`opt.frameView.${v}`)}`, line: i === 0, run: () => { const l = at(); if (l) setView(view, l, v); } }));
   }
   const unlink = () => {
     const l = at();
@@ -175,23 +177,6 @@ class Mini extends WidgetType {
   override ignoreEvent() { return true; }
 }
 
-/** Кадр крупно: под строкой, где он вставлен. */
-class Big extends WidgetType {
-  constructor(readonly path: string, readonly label: string, readonly s: Seen) { super(); }
-  override eq(o: Big) { return o.path === this.path && o.label === this.label; }
-  get estimatedHeight() { return 320; }
-  toDOM(view: EditorView) {
-    const el = document.createElement('div');
-    el.className = 'cm-big';
-    const at = () => linkNear(view, el, this.path, true);
-    el.oncontextmenu = (e) => menu(e, this.s, view, at);
-    mount(el, createElement(InlineBig, { path: this.path, label: this.label, setView: (v: FrameView) => { const l = at(); if (l) setView(view, l, v); } }));
-    return el;
-  }
-  override destroy(el: HTMLElement) { unmount(el); }
-  override ignoreEvent() { return true; }
-}
-
 const raw = Decoration.mark({ class: 'cm-wl' });
 const rawBad = Decoration.mark({ class: 'cm-wl bad' });
 
@@ -201,7 +186,6 @@ const rawBad = Decoration.mark({ class: 'cm-wl bad' });
  */
 export function wikiInline(view: EditorView, out: Range<Decoration>[], touched: (from: number, to: number) => boolean): [number, number][] {
   const { state } = view;
-  const all = state.field(frames, false)?.all ?? null;
   const spots: [number, number][] = [];
   let done = -1;
   for (const { from, to } of view.visibleRanges) {
@@ -216,8 +200,7 @@ export function wikiInline(view: EditorView, out: Range<Decoration>[], touched: 
       const label = labelOf(at, s.path);
       let widget: WidgetType;
       if (pictured(s)) {
-        const v = frameView(s, all);
-        widget = v === 'mini' ? new Mini(s, label) : new Chip(s, label, v === 'hidden');
+        widget = frameView(s) === 'mini' ? new Mini(s, label) : new Chip(s, label, false);
       } else if (at.embed && s.kind === 'sound') widget = new Sound(s, label);
       else widget = new Chip(s, label, false);
       out.push(Decoration.replace({ widget }).range(at.from, at.to));
@@ -226,59 +209,27 @@ export function wikiInline(view: EditorView, out: Range<Decoration>[], touched: 
   return spots;
 }
 
-/* Крупные кадры и «Все кадры» */
+/* Кадры текста для плеера над ним */
 
-interface Frames { all: FrameView | null; count: number; deco: DecorationSet }
-
-function build(state: EditorState, all: FrameView | null): Frames {
-  const out: Range<Decoration>[] = [];
-  let count = 0;
-  for (const at of parseLinks(state.doc.toString())) {
+function framesOf(view: EditorView): FrameAt[] {
+  const out: FrameAt[] = [];
+  const { doc } = view.state;
+  for (const at of parseLinks(doc.toString())) {
     if (!at.embed) continue;
     const s = see(at);
     if (!pictured(s)) continue;
-    count++;
-    if (frameView(s, all) !== 'big') continue;
-    const line = state.doc.lineAt(at.from);
-    out.push(Decoration.widget({ widget: new Big(s.path!, labelOf(at, s.path), s), block: true, side: 1 }).range(line.to));
+    out.push({ path: s.path!, label: labelOf(at, s.path), at: at.from, line: doc.lineAt(at.from).number, video: kindOf(s.path!) === 'video', picture: s.kind === 'picture' });
   }
-  return { all, count, deco: Decoration.set(out, true) };
+  return out;
 }
 
-const BAR: [FrameView | null, Key][] = [[null, 'frames.own'], ['big', 'opt.frameView.big'], ['mini', 'opt.frameView.mini'], ['hidden', 'opt.frameView.hidden']];
-function framesBar(view: EditorView): Panel {
-  const dom = document.createElement('div');
-  dom.className = 'cm-framesbar';
-  const name = document.createElement('span');
-  const buttons = BAR.map(([v]) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.onmousedown = (e) => e.preventDefault();
-    b.onclick = () => view.dispatch({ effects: [setFramesAll.of(v), relook.of(null)] });
-    return b;
-  });
-  const group = document.createElement('span');
-  group.setAttribute('role', 'group');
-  group.append(...buttons);
-  dom.append(iconEl('film', 15), name, group);
-  const sync = () => {
-    const t = tr();
-    name.textContent = t('frames.all');
-    group.setAttribute('aria-label', t('frames.all'));
-    const now = view.state.field(frames).all;
-    buttons.forEach((b, i) => { b.textContent = t(BAR[i]![1]); b.setAttribute('aria-pressed', String(BAR[i]![0] === now)); });
-  };
-  sync();
-  return { dom, top: true, update: sync };
-}
-
-export const frames = StateField.define<Frames>({
-  create: (state) => build(state, null),
-  update(v, tr) {
-    let all = v.all;
-    for (const e of tr.effects) if (e.is(setFramesAll)) all = e.value;
-    if (tr.docChanged || all !== v.all || tr.effects.some((e) => e.is(relook))) return build(tr.state, all);
-    return v;
-  },
-  provide: (f) => [EditorView.decorations.from(f, (v) => v.deco), showPanel.from(f, (v) => (v.count ? framesBar : null))],
+/** Следит за кадрами в тексте и отдаёт их плееру над текстом. */
+export const framesWatch = EditorView.updateListener.of((u) => {
+  if (!u.docChanged && !u.transactions.some((t) => t.effects.some((e) => e.is(relook)))) return;
+  const path = docs.current?.path;
+  if (!path || docs.view !== u.view) return;
+  const list = framesOf(u.view);
+  const was = useGallery.getState().lists[path];
+  if (was && was.length === list.length && was.every((f, i) => f.path === list[i]!.path && f.at === list[i]!.at && f.label === list[i]!.label)) return;
+  useGallery.setState((st) => ({ lists: { ...st.lists, [path]: list } }));
 });

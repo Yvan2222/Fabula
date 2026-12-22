@@ -1,12 +1,12 @@
 /** Сочетания хранятся как «Ctrl+Shift+N». Буква берётся по месту клавиши, поэтому русская раскладка не мешает. */
-export const ACTIONS = ['find', 'findDoc', 'newFile', 'newFolder', 'save', 'closeTab', 'nextTab', 'prevTab', 'tree', 'rename', 'bold', 'italic', 'settings', 'moment', 'twig', 'onlyMain', 'undo', 'redo'] as const;
+export const ACTIONS = ['find', 'findDoc', 'newFile', 'newFolder', 'save', 'closeTab', 'nextTab', 'prevTab', 'tree', 'rename', 'bold', 'italic', 'settings', 'moment', 'twig', 'onlyMain', 'undo', 'redo', 'insert'] as const;
 export type Action = (typeof ACTIONS)[number];
 export type Keys = Record<Action, string>;
 
 export const DEFAULT_KEYS: Keys = {
   find: 'Ctrl+P', findDoc: 'Ctrl+F', newFile: 'Ctrl+N', newFolder: 'Ctrl+Shift+N', save: 'Ctrl+S', closeTab: 'Ctrl+W',
   nextTab: 'Ctrl+Tab', prevTab: 'Ctrl+Shift+Tab', tree: 'Ctrl+\\', rename: 'F2', bold: 'Ctrl+B', italic: 'Ctrl+I', settings: 'Ctrl+,',
-  moment: 'N', twig: 'B', onlyMain: 'M', undo: 'Ctrl+Z', redo: 'Ctrl+Shift+Z',
+  moment: 'N', twig: 'B', onlyMain: 'M', undo: 'Ctrl+Z', redo: 'Ctrl+Shift+Z', insert: 'Ctrl+Space',
 };
 
 /** Работают только на схеме, поэтому им можно дать и одну букву. */

@@ -9,7 +9,7 @@ import { tr, type Key } from '../core/i18n';
 import { setting } from '../core/settings';
 import { extOf } from '../core/tree';
 import { insertMenu } from './insert';
-import { frames, relook, wikiInline } from './wiki';
+import { framesWatch, relook, wikiInline } from './wiki';
 
 export { relook } from './wiki';
 
@@ -194,7 +194,7 @@ export function makeState(text: string, path: string): EditorState {
       EditorView.lineWrapping,
       EditorState.allowMultipleSelections.of(true),
       EditorState.tabSize.of(2),
-      md ? [markdown({ base: markdownLanguage }), live, frames, insertMenu] : [],
+      md ? [markdown({ base: markdownLanguage }), live, framesWatch, insertMenu] : [],
       words.of(phrases()),
       EditorView.contentAttributes.of(() => ({ spellcheck: setting().spell ? 'true' : 'false', autocorrect: 'off' })),
       EditorView.updateListener.of((u) => {

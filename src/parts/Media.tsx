@@ -17,7 +17,7 @@ export function useUrl(path: string): string {
   const time = useApp((s) => indexOf(s.entries).at.get(path)?.time);
   return project && path ? fileUrl(project.path, path, time) : '';
 }
-const isDir = (path: string) => !!indexOf(useApp.getState().entries).at.get(path)?.dir;
+export const isDir = (path: string) => !!indexOf(useApp.getState().entries).at.get(path)?.dir;
 
 /** Адреса кадров папки по порядку. */
 function useFrames(path: string): string[] {

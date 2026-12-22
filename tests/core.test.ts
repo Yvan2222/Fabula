@@ -111,7 +111,7 @@ describe('язык', () => {
   });
   it('лишних строк нет', () => {
     const code = src('src').join('\n');
-    const made = /^(opt|pal|ink|style|action|set|err|trouble|pick)\.|^node\.(refs|boards|lines|sounds|cards)$|^model\.(bad|empty|packed|gone|nogl)$|^card\.part\.|^cardset\.(char|item|magic|place|other)$|^modelset\.(obj|glb|fbx|bbmodel)$/;
+    const made = /^(opt|pal|ink|style|action|set|err|trouble|pick)\.|^node\.(refs|boards|lines|sounds|cards)$|^model\.(bad|empty|packed|gone|nogl)$|^card\.part\.|^cardset\.(char|item|magic|place|other)$|^modelset\.(obj|glb|fbx|bbmodel)$|^rec\.(denied|nomic|failed)$/;
     const unused = KEYS.filter((k) => !made.test(k) && !code.includes(`'${k.replace(/\.(one|few|many)$/, '')}'`));
     expect(unused).toEqual([]);
   });

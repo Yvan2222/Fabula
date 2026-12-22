@@ -1,20 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes } from 'react';
 import { api } from '../core/api';
-import { useT, type Key } from '../core/i18n';
+import { useT } from '../core/i18n';
 import { isService, openFile, titleOf, useApp } from '../core/store';
 import { search, useEverything, type Found, type Group } from '../core/find';
+import { GROUP_ICON as ICON, GROUP_TINT as TINT, GROUP_TITLE as TITLE } from './groups';
 import { openScript, placeOf, useSchemes } from '../core/schemes';
 import { cardOf, openCard } from '../core/world';
 import { dirOf, match } from '../core/tree';
 import type { Hit } from '../core/types';
-import { Icon, type IconName } from '../ui/Icon';
+import { Icon } from '../ui/Icon';
 import { iconOf, tintOf } from '../ui/fileLook';
 import { Frame } from '../ui/kit';
 import { focusView } from './Tree';
 
-const TITLE: Record<Group, Key> = { nodes: 'insert.nodes', cards: 'insert.cards', sounds: 'insert.sounds', frames: 'insert.frames', pictures: 'insert.pictures' };
-const ICON: Record<Group, IconName> = { nodes: 'graph', cards: 'card', sounds: 'wave', frames: 'film', pictures: 'img' };
-const TINT: Record<Group, string> = { nodes: 'var(--acc)', cards: 'var(--world)', sounds: 'var(--aud)', frames: 'var(--brd)', pictures: 'var(--ref)' };
 function FoundRow({ f, ...rest }: { f: Found } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button {...rest}><Icon name={ICON[f.group]} color={TINT[f.group]} /><span className="name">{f.name}</span><small>{f.detail}</small></button>;
 }
@@ -38,7 +36,7 @@ export function Palette() {
   const words = mode ? query.slice(1) : query;
   const groups = useMemo(() => {
     if (!mode && !words.trim()) return [];
-    const kinds: Group[] = mode === '/' ? ['sounds', 'frames', 'pictures'] : ['nodes', 'cards'];
+    const kinds: Group[] = mode === '/' ? ['voice', 'music', 'fx', 'notes', 'frames', 'pictures'] : ['nodes', 'cards'];
     return search(linkable, words, kinds, mode ? 30 : 5);
   }, [linkable, mode, words]);
   const found = useMemo(() => groups.flatMap((g) => g.items), [groups]);

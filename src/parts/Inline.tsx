@@ -10,7 +10,7 @@ import { openFile, titleOf, useApp } from '../core/store';
 import { stemOf } from '../core/tree';
 import type { Link } from '../core/types';
 import { Icon } from '../ui/Icon';
-import { BoardPlayer, openLight, Thumb, useUrl } from './Media';
+import { openLight, Thumb, useUrl } from './Media';
 import { Peek } from './Peek';
 
 /* Вставки в тексте, которые рисует React. Сам текст и места вставок — в `wiki.ts`. */
@@ -38,9 +38,9 @@ export function InlineSound({ path, label }: { path: string; label: string }) {
   );
 }
 
-const VIEWS: FrameView[] = ['big', 'mini', 'hidden'];
-/** Три кнопки вида у кадра. */
-function ViewBar({ now, set }: { now: FrameView; set: (v: FrameView) => void }) {
+const VIEWS = ['hidden', 'mini'] as const;
+/** Кнопки вида у кадра в строке: значок или мини-картинка. */
+function ViewBar({ now, set }: { now: 'hidden' | 'mini'; set: (v: FrameView) => void }) {
   const t = useT();
   return (
     <span className="fvbar" role="group" aria-label={t('frames.view')}>
@@ -57,16 +57,6 @@ export function InlineMini({ path, label, setView }: { path: string; label: stri
       <button type="button" className="minipic" title={label} aria-label={`${t('node.big')}: ${label}`} onMouseDown={(e) => e.preventDefault()} onClick={() => openLight([{ path }], 0)}><Thumb path={path} alt={label} /></button>
       <ViewBar now="mini" set={setView} />
     </span>
-  );
-}
-
-/** Кадр крупно, под своей строкой: раскадровка играет, картинка открывается по щелчку. */
-export function InlineBig({ path, label, setView }: { path: string; label: string; setView: (v: FrameView) => void }) {
-  return (
-    <div className="bigframe">
-      <BoardPlayer path={path} />
-      <div className="bigfoot"><Icon name="film" size={14} color="var(--brd)" /><span>{label}</span><ViewBar now="big" set={setView} /></div>
-    </div>
   );
 }
 

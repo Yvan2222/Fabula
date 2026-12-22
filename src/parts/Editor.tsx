@@ -12,6 +12,7 @@ import { asError } from '../core/types';
 import { cardOf, useWorld } from '../core/world';
 import { CardPage } from './Card';
 import { Title, Trouble } from './DocParts';
+import { Gallery } from './Frames';
 import { relook } from './markdown';
 import { NodePage } from './Node';
 
@@ -79,6 +80,7 @@ function Page({ doc }: { doc: Doc }) {
       <div ref={sheet.scroll} className="scroll" onMouseDown={sheet.press}>
         <div className={sheet.className} style={sheet.style}>
           <Title key={doc.path} path={doc.path} />
+          <Gallery doc={doc.path} />
           <div ref={sheet.host} />
         </div>
       </div>

@@ -58,23 +58,34 @@
 .minibox .fvbar { position: absolute; left: 0; top: calc(100% + 3px); z-index: 3; visibility: hidden; white-space: nowrap; }
 .minibox:hover .fvbar, .minibox:focus-within .fvbar { visibility: visible; }
 
-/* Кадр крупно, под своей строкой. */
-.cm-big { padding: .5em 0 .8em; text-indent: 0; line-height: 1.4; font-size: 14px; }
-.bigframe { max-width: 640px; }
-.bigframe .player .screen { max-height: 420px; }
-.bigframe .screen img, .bigframe .screen video { max-height: 420px; object-fit: contain; }
-.bigfoot { display: flex; align-items: center; gap: 7px; margin-top: 6px; color: var(--mu); font-size: 13px; }
-.bigfoot > span:not(.fvbar) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bigfoot .fvbar { margin-left: auto; opacity: 0; transition: opacity .12s; }
-.bigframe:hover .fvbar, .bigframe:focus-within .fvbar { opacity: 1; }
-
-/* «Все кадры» над текстом. */
-.cm-framesbar { display: flex; align-items: center; gap: 9px; padding: 6px 10px; color: var(--mu); font-size: 13px; }
-.cm-framesbar > svg { color: var(--brd); }
-.cm-framesbar [role=group] { display: inline-flex; gap: 2px; margin-left: 4px; }
-.cm-framesbar button { padding: 3px 9px; border-radius: var(--r); color: var(--mu); }
-.cm-framesbar button:hover { color: var(--tx); background: var(--raise); }
-.cm-framesbar button[aria-pressed=true] { color: var(--tx); background: var(--sel); }
+/* Плеер кадров над текстом: большой плеер и лента миниатюр. */
+.gallery { margin: 2px 0 22px; font-size: 14px; line-height: 1.4; text-indent: 0; }
+.gview { position: relative; height: clamp(220px, 40vh, 400px); display: flex; flex-direction: column; overflow: hidden; border: 2px solid var(--bd); border-radius: var(--r); background: var(--rail); }
+.gview > .player { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; gap: 0; }
+.gview .screen { width: 100%; height: 100%; min-height: 0; max-height: none; display: grid; place-items: center; background: var(--rail); }
+.gview .screen img, .gview .screen video { width: 100%; height: 100%; max-height: none; object-fit: contain; }
+.gview .deck { padding: 6px 10px; background: var(--panel); }
+.gkind { position: absolute; left: 10px; top: 10px; padding: 2px 9px; font-size: 12px; color: var(--tx); background: color-mix(in srgb, var(--rail) 80%, transparent); border: 1px solid var(--brd); border-radius: var(--r); pointer-events: none; }
+.gkind.pic { border-color: var(--ref); }
+.gfull { position: absolute !important; right: 8px; top: 8px; background: color-mix(in srgb, var(--rail) 70%, transparent); }
+.gstrip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.gthumb { position: relative; aspect-ratio: 16 / 9; padding: 0; overflow: hidden; border: 3px solid transparent; border-radius: var(--r); background: var(--rail); }
+.gthumb[aria-pressed=true] { border-color: var(--tx); }
+.gthumb:hover { border-color: color-mix(in srgb, var(--tx) 45%, transparent); }
+.gthumb[aria-pressed=true]:hover { border-color: var(--tx); }
+.gthumb img, .gthumb video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.gthumb .nothumb { display: grid; place-items: center; height: 100%; }
+.gplay { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; display: grid; place-items: center; border-radius: 50%; color: var(--tx); background: color-mix(in srgb, var(--rail) 75%, transparent); }
+.gnav { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.gnav .btn { width: 72px; justify-content: center; }
+.gbar { position: relative; flex: 1; height: 28px; border-radius: var(--r); background: var(--panel); }
+.gbar i { position: absolute; top: 7px; bottom: 7px; border-radius: 3px; background: var(--bd); transition: left .15s, width .15s; }
+.gfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; color: var(--mu); font-size: 13px; }
+.gfoot b { color: var(--tx); font-weight: 500; }
+.gfoot .btn:first-of-type { margin-left: auto; }
+.galleryshut { display: inline-flex; align-items: center; gap: 8px; height: 34px; margin: 2px 0 18px; padding: 0 12px; font-size: 13px; color: var(--mu); border: 1px solid var(--bd); border-radius: var(--r); }
+.galleryshut:hover { color: var(--tx); }
+@media (prefers-reduced-motion: reduce) { .gbar i { transition: none; } }
 
 /* Мини-обзор ноды из текста: поверх всего окна. */
 .tiplayer { position: fixed; inset: 0; z-index: 24; pointer-events: none; }
@@ -107,3 +118,53 @@
 .mentions .chip small { margin-left: 4px; color: var(--mu); }
 .kin .mentions { margin-left: 10px; padding-left: 14px; border-left: 1px solid var(--ln); }
 .part .mentions { margin-top: 8px; }
+
+/* Круговое меню вставки. */
+.wheellayer { position: fixed; inset: 0; z-index: 27; }
+.wheelscrim { position: absolute; inset: 0; background: rgb(10 8 16 / .45); }
+.wheel { position: absolute; width: 360px; height: 360px; outline: none; animation: wheelin .14s ease-out; }
+@keyframes wheelin { from { transform: scale(.88); opacity: 0; } }
+.wheelface { position: absolute; inset: 0; }
+.wheelface .rim { fill: var(--panel); stroke: var(--acc); stroke-width: 2; }
+.wheelface .lit { stroke-width: 2; }
+.wheelface .ray { stroke: var(--ln); stroke-width: 2; }
+.wheelface .hub { fill: var(--bg); stroke: var(--bd); stroke-width: 2; }
+.wheelface .stud { fill: var(--gold, #ffd27a); }
+.wheelhub { position: absolute; left: 120px; top: 120px; width: 120px; height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; pointer-events: none; }
+.wheelhub b { font-size: 22px; line-height: 1; }
+.wheelhub small { color: var(--mu); font-size: 11.5px; }
+.wheelitem { position: absolute; width: 86px; height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 11.5px; color: var(--mu); border-radius: var(--r); }
+.wheelitem.on, .wheelitem:hover { color: var(--tx); }
+.wheelitem small { position: absolute; right: 8px; top: 2px; font-size: 10.5px; color: var(--mu); opacity: .8; }
+.wheelhint { position: absolute; left: -40px; right: -40px; top: 372px; margin: 0; text-align: center; font-size: 12px; color: var(--mu); text-shadow: 0 1px 2px rgb(0 0 0 / .6); }
+.wheellist { position: absolute; width: 420px; box-sizing: border-box; padding: 12px; background: var(--panel); border: 2px solid var(--acc); border-radius: var(--r); filter: drop-shadow(0 10px 18px rgb(0 0 0 / .5)); font-size: 14px; animation: wheelin .14s ease-out; }
+.wlhead { display: flex; align-items: center; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--ln); }
+.wlhead b { font-size: 21px; line-height: 1; }
+.wlhead small { margin-left: auto; color: var(--mu); font-size: 12px; }
+.wlsearch { display: flex; align-items: center; gap: 8px; height: 34px; margin: 10px 0 6px; padding: 0 10px; color: var(--mu); background: var(--bg); border: 1px solid var(--bd); border-radius: var(--r); }
+.wlsearch input { flex: 1; min-width: 0; height: 30px; border: 0; background: none; color: var(--tx); font: inherit; outline: none; }
+.wllist { max-height: 300px; overflow-y: auto; }
+.recrow .name { color: color-mix(in srgb, var(--warn) 70%, var(--tx)); }
+@media (prefers-reduced-motion: reduce) { .wheel, .wheellist { animation: none; } }
+
+/* Запись аудиозаметки. */
+.recorder { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0 0 6px; padding: 4px 10px; background: color-mix(in srgb, var(--say) 12%, transparent); border: 1px solid color-mix(in srgb, var(--say) 60%, transparent); border-radius: var(--r); font-size: 14px; }
+.recorder.bad { color: var(--tx); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.recorder.bad > span { flex: 1; }
+.recdot { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--mu); }
+.recdot.on { background: #ff6b6b; animation: recpulse 1s ease-in-out infinite; }
+@keyframes recpulse { 50% { opacity: .35; } }
+.rectime { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.reclevel { flex: 1; min-width: 40px; height: 6px; overflow: hidden; border-radius: 3px; background: var(--rail); }
+.reclevel i { display: block; height: 100%; background: var(--say); transition: width .1s linear; }
+@media (prefers-reduced-motion: reduce) { .recdot.on { animation: none; } .reclevel i { transition: none; } }
+/* В узкой колонке ноды запись переносится на две строки. */
+.part .recorder { flex-wrap: wrap; row-gap: 8px; padding: 8px 10px; }
+.part .recorder.bad > span { flex: 1 1 140px; }
+.part .recorder .btn { margin-left: auto; }
+.part .recorder .btn + .btn { margin-left: 0; }
+
+/* Аудиозаметки в разделе «Аудио». */
+.notesbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 6px; padding-top: 10px; border-top: 1px solid var(--ln); }
+.notesbar h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--say); }
+.notesbar .btn { margin-left: auto; }

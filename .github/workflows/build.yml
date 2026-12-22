@@ -61,10 +61,10 @@ jobs:
           Start-Process ready\Fabula-setup.exe -ArgumentList '/S' -Wait
           if (-not (Test-Path "$home1\Темы\Моя.json")) { throw 'Обновление удалило свои темы' }
           Remove-Item "$home1\Темы\Моя.json"
-          # Отладочный порт нужен только проверке. Сборка идёт с правами администратора, поэтому переменная окружения не действует.
+          # Отладочный порт и микрофон-заглушка нужны только проверке. Сборка идёт с правами администратора, поэтому переменная окружения не действует.
           $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
           New-Item -Force $key | Out-Null
-          Set-ItemProperty $key -Name 'fabula.exe' -Value '--remote-debugging-port=9333'
+          Set-ItemProperty $key -Name 'fabula.exe' -Value '--remote-debugging-port=9333 --use-fake-device-for-media-stream --use-fake-ui-for-media-stream'
           node tests/smoke.mjs "$home1\fabula.exe" shots
       - uses: actions/upload-artifact@v4
         if: always()

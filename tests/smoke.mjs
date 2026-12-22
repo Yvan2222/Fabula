@@ -2,7 +2,7 @@
 // Подключается к окну через отладочный порт WebView2, ничего ставить не нужно.
 // Запуск: node tests/smoke.mjs <путь к fabula.exe> <папка для снимков>
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -317,7 +317,7 @@ try {
   await until('ссылка на ноду в тексте', () => js('return !!document.querySelector(".cm-chip.k-node")'));
   await until('ссылка на карточку в тексте', () => js('return !!document.querySelector(".cm-chip.k-card")'));
   await until('звук в тексте', () => js('return !!document.querySelector(".soundchip")'));
-  await until('кадр крупно', () => js('return !!document.querySelector(".cm-big .player video")'));
+  await until('кадр в плеере над текстом', () => js('return !!document.querySelector(".gallery .gview video")'));
   await js('document.querySelector(".soundchip").click()');
   await until('звук играет из строки', () => js('return !!document.querySelector(".soundchip.on")'));
   await shot('15-plan');
@@ -332,6 +332,24 @@ try {
   await press('Enter', 'Enter', 13);
   await until('ссылка вставлена', () => readFileSync(plan, 'utf8').trimEnd().endsWith('[[Спор чародеев]]'));
   console.log('  ok ссылки, звук из строки и меню «@»');
+
+  // Круговое меню: Ctrl+Пробел, раздел «Аудиозаметки», запись с микрофона-заглушки.
+  await press(' ', 'Space', 32, true);
+  await until('круговое меню', () => js('return document.querySelectorAll(".wheel .wheelitem").length === 8'));
+  await shot('17-wheel');
+  await press('6', 'Digit6', 54);
+  await until('список аудиозаметок', () => js('return !!document.querySelector(".wheellist .recrow")'));
+  await press('Enter', 'Enter', 13);
+  await until('идёт запись', () => js('return !!document.querySelector(".recorder .recdot.on") || document.querySelector(".recorder.bad")?.innerText'));
+  const bad = await js('return document.querySelector(".recorder.bad")?.innerText ?? ""');
+  if (bad) throw new Error(`запись не началась: ${bad}`);
+  await sleep(1500);
+  await shot('18-recording');
+  await js('document.querySelector(".recorder .btn.main").click()');
+  await until('заметка вставлена', () => /!\[\[[^\]]*заметка[^\]]*\]\]\s*$/.test(readFileSync(plan, 'utf8')));
+  const notes = readdirSync(join(root, 'Аудио', 'Заметки'));
+  if (!notes.some((n) => n.endsWith('.wav') && statSync(join(root, 'Аудио', 'Заметки', n)).size > 10000)) throw new Error(`нет файла заметки: ${notes.join(', ')}`);
+  console.log('  ok круговое меню и запись заметки');
 
   const errors = await js('return __err');
   if (errors.length) throw new Error(`ошибки в окне: ${errors.join('; ')}`);

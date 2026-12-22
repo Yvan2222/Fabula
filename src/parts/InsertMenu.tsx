@@ -1,25 +1,23 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { fileUrl } from '../core/api';
 import { docs } from '../core/docs';
-import { search, useEverything, type Found, type Group } from '../core/find';
-import { useT, type Key } from '../core/i18n';
+import { search, SOUND_GROUPS, useEverything, type Found, type Group } from '../core/find';
+import { useT } from '../core/i18n';
 import { indexOf } from '../core/pins';
 import { playSound, usePlayer } from '../core/player';
 import { useApp } from '../core/store';
 import { cardAt, colourOf, viewOf } from '../core/world';
-import { Icon, type IconName } from '../ui/Icon';
+import { Icon } from '../ui/Icon';
 import { Frame } from '../ui/kit';
 import { SIGN } from './CardTip';
+import { GROUP_ICON as ICON, GROUP_TINT as TINT, GROUP_TITLE as TITLE } from './groups';
 import { pick, useInsert } from './insert';
 import { Thumb } from './Media';
 
-const GROUPS: Record<'@' | '/', Group[]> = { '@': ['nodes', 'cards'], '/': ['sounds', 'frames', 'pictures'] };
-const TITLE: Record<Group, Key> = { nodes: 'insert.nodes', cards: 'insert.cards', sounds: 'insert.sounds', frames: 'insert.frames', pictures: 'insert.pictures' };
-const ICON: Record<Group, IconName> = { nodes: 'graph', cards: 'card', sounds: 'wave', frames: 'film', pictures: 'img' };
-const TINT: Record<Group, string> = { nodes: 'var(--acc)', cards: 'var(--world)', sounds: 'var(--aud)', frames: 'var(--brd)', pictures: 'var(--ref)' };
+const MENU: Record<'@' | '/', Group[]> = { '@': ['nodes', 'cards'], '/': ['voice', 'music', 'fx', 'notes', 'frames', 'pictures'] };
 
 /** Кнопка «послушать» у звука в списке: слушаем, не закрывая меню. */
-function Listen({ path }: { path: string }) {
+export function Listen({ path }: { path: string }) {
   const t = useT();
   const on = usePlayer((s) => s.path === path && s.playing);
   const listen = () => {
@@ -33,7 +31,7 @@ function Listen({ path }: { path: string }) {
   );
 }
 
-function Look({ f }: { f: Found }) {
+export function Look({ f }: { f: Found }) {
   if (f.group === 'frames' || f.group === 'pictures') return <span className="menupic"><Thumb path={f.path} /></span>;
   const card = f.group === 'cards' ? cardAt(f.path) : undefined;
   return <Icon name={card ? (SIGN[viewOf(card)] ?? 'card') : ICON[f.group]} size={16} color={card ? colourOf(card) : TINT[f.group]} />;
@@ -47,7 +45,7 @@ export function InsertMenu() {
   const all = useEverything();
   const box = useRef<HTMLDivElement>(null);
   const [spot, setSpot] = useState<{ x: number; y: number } | null>(null);
-  const groups = useMemo(() => (now ? search(all, now.query, GROUPS[now.kind], now.query.trim() ? 30 : 8, docs.current?.path) : []), [all, now]);
+  const groups = useMemo(() => (now ? search(all, now.query, MENU[now.kind], now.query.trim() ? 30 : 8, docs.current?.path) : []), [all, now]);
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
 
   useLayoutEffect(() => {
@@ -85,7 +83,7 @@ export function InsertMenu() {
                     <Look f={f} />
                     <span className="name">{f.name}</span>
                     <small>{f.detail}</small>
-                    {f.group === 'sounds' && <Listen path={f.path} />}
+                    {SOUND_GROUPS.includes(f.group) && <Listen path={f.path} />}
                   </div>
                 );
               })}

@@ -5,7 +5,7 @@ import type { Doc } from '../core/docs';
 import { schemeName, seriesOf, type GNode } from '../core/graph';
 import { tr, useT } from '../core/i18n';
 import { findLine, flat, flushLines, typeLine, useLines, type Line } from '../core/lines';
-import { addLine, bringTo, eraseLine, movePin, openPicker, setFps, setPeek, sharedWith, splitLine, toSlot, unpin, type Spot } from '../core/node';
+import { addLine, bringTo, eraseLine, movePin, openPicker, pinPaths, setFps, setPeek, sharedWith, splitLine, toSlot, unpin, type Spot } from '../core/node';
 import { shelf, soundKind, type Item, type Pins, type Shelf, type Slot } from '../core/pins';
 import { clock, lengthOf, playSound, seekSound, usePlayer } from '../core/player';
 import { openScript, showNode, startNode, useSchemes, type Place } from '../core/schemes';
@@ -20,6 +20,9 @@ import { useSheet } from './Editor';
 import { Title, Trouble } from './DocParts';
 import { BoardPlayer, openLight, Thumb, useUrl } from './Media';
 import { Mentions } from './Inline';
+import { Recorder } from './Recorder';
+import { soundGroup } from '../core/find';
+import { Gallery } from './Frames';
 
 const TINT: Record<Slot, string> = { refs: 'var(--ref)', boards: 'var(--brd)', lines: 'var(--say)', sounds: 'var(--aud)', cards: 'var(--world)' };
 type FileSlot = Exclude<Slot, 'lines' | 'cards'>;
@@ -319,9 +322,21 @@ function Sound({ at, item, i, sort }: { at: Spot; item: Item; i: number; sort: R
 export function Sounds({ at, items }: { at: Spot; items: Item[] }) {
   const t = useT();
   const sort = useSort(items.filter((x) => !x.own).length, (a, b) => void movePin(at, 'sounds', a, b));
+  const [recording, setRecording] = useState(false);
+  // Основная озвучка и звуки отдельно, аудиозаметки (черновой голос, заметки к сцене) — отдельно.
+  const rows = items.map((x, i) => ({ x, i }));
+  const main = rows.filter(({ x }) => soundGroup(x.path) !== 'notes');
+  const notes = rows.filter(({ x }) => soundGroup(x.path) === 'notes');
   return (
     <Part at={at} slot="sounds">
-      {items.length ? <div data-list="">{items.map((x, i) => <Sound key={x.pin} at={at} item={x} i={i} sort={sort} />)}</div> : <p className="dropbox">{t('node.emptySounds')}</p>}
+      {main.length ? <div data-list="">{main.map(({ x, i }) => <Sound key={x.pin} at={at} item={x} i={i} sort={sort} />)}</div> : <p className="dropbox">{t('node.emptySounds')}</p>}
+      <div className="notesbar">
+        <h3>{t('insert.notes')}</h3>
+        {!recording && <button type="button" className="btn small" aria-label={t('rec.record')} title={t('rec.record')} onClick={() => setRecording(true)}><Icon name="rec" size={12} color="var(--warn)" />{t('rec.short')}</button>}
+      </div>
+      {recording && <Recorder title={at.name} done={(path) => { setRecording(false); void pinPaths(at, [path], 'sounds'); }} cancel={() => setRecording(false)} />}
+      {notes.length > 0 && <div data-list="">{notes.map(({ x, i }) => <Sound key={x.pin} at={at} item={x} i={i} sort={sort} />)}</div>}
+      {!notes.length && !recording && <p className="partnote">{t('rec.hint')}</p>}
     </Part>
   );
 }
@@ -383,7 +398,7 @@ export function NodePage({ doc, place, node }: { doc: Doc; place: Place; node: G
         <div ref={sheet.scroll} className="scroll" onMouseDown={sheet.press}>
           {sides && <Boards key={path} at={at} items={things.boards} peek={node.pins.peek} />}
           <section className="part script"><header><h2 className="hd" style={{ color: 'var(--scr)' }}>{t('node.script')}</h2></header>
-            <div className={sheet.className} style={sheet.style}><div ref={sheet.host} /></div>
+            <div className={sheet.className} style={sheet.style}><Gallery doc={doc.path} /><div ref={sheet.host} /></div>
           </section>
         </div>
         {sides && <aside className="right"><Lines key={path} at={at} pins={node.pins.lines} /><Sounds at={at} items={things.sounds} /></aside>}

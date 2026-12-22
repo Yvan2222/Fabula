@@ -12,7 +12,19 @@ import type { LinkKind } from './links';
  * Им пользуются меню `@` и `/` в тексте и палитра поиска.
  */
 
-export type Group = 'nodes' | 'cards' | 'sounds' | 'frames' | 'pictures';
+export type Group = 'nodes' | 'cards' | 'voice' | 'music' | 'fx' | 'notes' | 'frames' | 'pictures';
+/** Все группы по порядку: так они стоят и на круге вставки. */
+export const GROUPS: Group[] = ['nodes', 'cards', 'voice', 'music', 'fx', 'notes', 'frames', 'pictures'];
+export const SOUND_GROUPS: Group[] = ['voice', 'music', 'fx', 'notes'];
+/** Папка аудиозаметок: туда пишет запись с микрофона. */
+export const NOTES_DIR = 'Аудио/Заметки';
+
+/** Звук по папке в «Аудио»: озвучка, музыка, аудиозаметки; всё прочее — эффекты. */
+export function soundGroup(path: string): Group {
+  const parts = path.split('/');
+  const sub = parts[0] === 'Аудио' && parts.length > 2 ? parts[1]!.toLowerCase() : '';
+  return sub === 'озвучка' ? 'voice' : sub === 'музыка' ? 'music' : sub === 'заметки' ? 'notes' : 'fx';
+}
 export interface Found { path: string; kind: LinkKind; group: Group; name: string; detail: string; time: number; order: string }
 
 export const fold = (s: string) => s.toLowerCase().replaceAll('ё', 'е');
@@ -50,7 +62,7 @@ function build(schemes: Scheme[], places: ReturnType<typeof useSchemes.getState>
       continue;
     }
     const kind = kindOf(e.path);
-    if (kind === 'audio') out.push({ path: e.path, kind: 'sound', group: 'sounds', name: nameOf(e.path), detail: dirOf(e.path), time: e.time, order: e.path });
+    if (kind === 'audio') out.push({ path: e.path, kind: 'sound', group: soundGroup(e.path), name: nameOf(e.path), detail: dirOf(e.path), time: e.time, order: e.path });
     else if (kind !== 'image' && kind !== 'video') continue;
     else if (at === 'brd') { if (!frameDirs.has(dirOf(e.path))) out.push({ path: e.path, kind: 'frame', group: 'frames', name: nameOf(e.path), detail: dirOf(e.path), time: e.time, order: e.path }); }
     // Текстуры моделей в карточках картинками для сценария не считаем.

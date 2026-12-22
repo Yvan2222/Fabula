@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { api } from './api';
 import { useSchemes } from './schemes';
 import { useApp } from './store';
-import { catalogOf, kindOf, nameOf } from './tree';
+import { catalogOf, kindOf, stemOf } from './tree';
 import type { Entry, Link } from './types';
 import { cardAt } from './world';
 
@@ -128,13 +128,13 @@ export const isPicture = (kind: LinkKind) => kind === 'frame' || kind === 'pictu
 /* Вид кадра в тексте: пишется после `|` словом на любом из двух языков. */
 
 export type FrameView = 'big' | 'mini' | 'hidden';
-const VIEW_WORDS: Record<FrameView, string[]> = { big: ['крупно', 'big'], mini: ['мини', 'mini'], hidden: ['скрыто', 'hidden'] };
+const VIEW_WORDS: Record<FrameView, string[]> = { big: ['крупно', 'big'], mini: ['мини', 'mini'], hidden: ['значок', 'icon', 'скрыто', 'hidden'] };
 export const viewOfExtra = (extra: string | null): FrameView | null =>
   (Object.entries(VIEW_WORDS).find(([, w]) => w.includes((extra ?? '').trim().toLowerCase()))?.[0] as FrameView | undefined) ?? null;
 export const viewWord = (view: FrameView, lang: string) => VIEW_WORDS[view][lang === 'ru' ? 0 : 1]!;
-/** Подпись ссылки: то, что после `|`, если это не вид кадра, иначе имя цели. */
+/** Подпись ссылки: то, что после `|`, если это не вид кадра, иначе имя цели без расширения. */
 export const labelOf = (l: Pick<LinkAt, 'target' | 'extra'>, path: string | null) =>
-  (l.extra && !viewOfExtra(l.extra) ? l.extra.trim() : '') || nameOf(path ?? l.target).replace(/\.md$/i, '');
+  (l.extra && !viewOfExtra(l.extra) ? l.extra.trim() : '') || stemOf(path ?? l.target);
 
 /* Где что упомянуто */
 

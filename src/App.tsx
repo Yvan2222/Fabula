@@ -20,6 +20,7 @@ import { CardFullLayer } from './parts/Card';
 import { CardTipLayer } from './parts/CardTip';
 import { NodeTipLayer } from './parts/Inline';
 import { InsertMenu } from './parts/InsertMenu';
+import { toggleWheel, Wheel } from './parts/Wheel';
 import { Editor } from './parts/Editor';
 import { Graph, graphAction } from './parts/Graph';
 import { LightLayer } from './parts/Media';
@@ -78,6 +79,7 @@ function act(a: Action) {
     case 'rename': { if (document.activeElement?.closest('.graph') && graphAction(a)) return; const path = app.picked.at(-1) ?? app.active; return void (path && startDraft({ mode: 'rename', path })); }
     case 'bold': return void (docs.view && wrap(docs.view, '**'));
     case 'italic': return void (docs.view && wrap(docs.view, '*'));
+    case 'insert': return toggleWheel(docs.view);
   }
 }
 
@@ -257,6 +259,7 @@ export function App() {
       <CardTipLayer />
       <NodeTipLayer />
       <InsertMenu />
+      <Wheel />
       <NewSchemeLayer />
       <NewCardLayer />
       <PinPickerLayer />
