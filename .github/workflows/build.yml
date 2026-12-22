@@ -43,6 +43,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         run: |
+          # При вставке в секрет к ключу легко приклеить перевод строки: без него ключ читается.
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) { $env:TAURI_SIGNING_PRIVATE_KEY = $env:TAURI_SIGNING_PRIVATE_KEY.Trim() }
           if ($env:TAURI_SIGNING_PRIVATE_KEY) { npm run tauri build -- --config src-tauri/tauri.updater.json }
           else { Write-Host 'Ключа подписи нет: обновления для этой сборки не выкладываются'; npm run tauri build }
 
